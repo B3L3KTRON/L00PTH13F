@@ -25,9 +25,6 @@ extern "C" {
 
 TLDemucs *tl_demucs_load(const char *path) {
     if (!path) return nullptr;
-    // Wir parallelisieren selbst über Segmente: BLAS (Accelerate) pro Thread einspurig,
-    // sonst konkurrieren die internen BLAS-Threads mit unseren.
-    setenv("VECLIB_MAXIMUM_THREADS", "1", 0);
     auto *m = new TLDemucs;
     bool ok = false;
     try { ok = demucscpp::load_demucs_model(std::string(path), &m->model); } catch (...) { ok = false; }
