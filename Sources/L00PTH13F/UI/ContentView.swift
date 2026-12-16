@@ -92,14 +92,38 @@ struct ContentView: View {
     private var permissionBanner: some View {
         HStack {
             Image(systemName: "lock.fill").foregroundStyle(.black)
-            Text("L00P//TH13F braucht die Erlaubnis für Bildschirm- & Systemaudioaufnahme, um den Ton anderer Apps abzugreifen.")
-                .font(Theme.mono(11, .semibold)).foregroundStyle(.black)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("L00P//TH13F braucht die Erlaubnis für Bildschirm- & Systemaudioaufnahme, um den Ton anderer Apps abzugreifen.")
+                    .font(Theme.mono(11, .semibold)).foregroundStyle(.black)
+                Text("Schalter für L00PTH13F einschalten (alte Einträge mit „−“ entfernen) – danach muss die App neu starten.")
+                    .font(Theme.mono(10)).foregroundStyle(.black.opacity(0.7))
+            }
             Spacer()
-            Button("Einstellungen öffnen") { s.openPrivacySettings() }
-                .buttonStyle(.borderedProminent).tint(.black)
+            Button { s.openPrivacySettings() } label: {
+                Text("EINSTELLUNGEN").font(Theme.mono(11, .heavy)).foregroundStyle(Theme.yellow)
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black))
+            }
+            .buttonStyle(.plain)
+            Button { relaunch() } label: {
+                Text("NEU STARTEN").font(Theme.mono(11, .heavy)).foregroundStyle(Theme.yellow)
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black))
+            }
+            .buttonStyle(.plain)
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.yellow))
+    }
+
+    /// App neu starten (macOS übernimmt die Aufnahme-Erlaubnis erst nach einem Neustart).
+    private func relaunch() {
+        let path = Bundle.main.bundlePath
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 0.7; /usr/bin/open \"\(path)\""]
+        try? p.run()
+        NSApp.terminate(nil)
     }
 
     private var footer: some View {

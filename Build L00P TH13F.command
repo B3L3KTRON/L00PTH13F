@@ -106,8 +106,42 @@ mkdir -p "$APP_BUILD/Contents/MacOS" "$APP_BUILD/Contents/Resources" "$HOME/Appl
 cp "$BIN" "$APP_BUILD/Contents/MacOS/L00PTH13F"
 cp "$ROOT/Resources/Info.plist" "$APP_BUILD/Contents/Info.plist"
 [ -f "$ROOT/Resources/AppIcon.icns" ] && cp "$ROOT/Resources/AppIcon.icns" "$APP_BUILD/Contents/Resources/"
-# lokal gebaut: ad-hoc signieren, damit macOS die App ohne Rückfrage startet
-codesign --force --deep -s - "$APP_BUILD" >>"$LOG" 2>&1 || die "Signieren fehlgeschlagen."
+# Feste lokale Signatur: macOS bindet die Erlaubnis "Bildschirm- & Systemaudioaufnahme"
+# an die Signatur. Ad-hoc-Signaturen ändern sich bei jedem Build – dann fragt macOS
+# jedes Mal neu. Mit einem eigenen Zertifikat bleibt die Erlaubnis über Updates erhalten.
+IDENT="L00PTH13F Local Signing"
+if ! security find-certificate -c "$IDENT" >/dev/null 2>&1; then
+    step "Eigenes Signatur-Zertifikat anlegen ${DIM}(einmalig, macOS fragt nach deinem Passwort)${R}"
+    TMPC="$(mktemp -d)"
+    cat > "$TMPC/cfg" <<'CFG'
+[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = L00PTH13F Local Signing
+[ext]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+CFG
+    /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout "$TMPC/key.pem" \
+        -out "$TMPC/cert.pem" -config "$TMPC/cfg" >>"$LOG" 2>&1 || die "Zertifikat konnte nicht erzeugt werden."
+    /usr/bin/openssl pkcs12 -export -inkey "$TMPC/key.pem" -in "$TMPC/cert.pem" -out "$TMPC/id.p12" \
+        -passout pass:l00pth13f >>"$LOG" 2>&1 || die "Zertifikat konnte nicht verpackt werden."
+    security import "$TMPC/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P l00pth13f \
+        -T /usr/bin/codesign >>"$LOG" 2>&1 || die "Zertifikat konnte nicht in den Schlüsselbund."
+    security add-trusted-cert -r trustRoot -p codeSign -k "$HOME/Library/Keychains/login.keychain-db" \
+        "$TMPC/cert.pem" >>"$LOG" 2>&1 || note "Vertrauen nicht gesetzt – signiere trotzdem."
+    rm -rf "$TMPC"
+    ok "Zertifikat \"$IDENT\" im Schlüsselbund"
+fi
+if codesign --force --deep -s "$IDENT" "$APP_BUILD" >>"$LOG" 2>&1; then
+    ok "signiert mit \"$IDENT\" – die Aufnahme-Erlaubnis bleibt bei Updates erhalten"
+else
+    note "Signieren mit eigenem Zertifikat fehlgeschlagen – nehme Ad-hoc-Signatur."
+    codesign --force --deep -s - "$APP_BUILD" >>"$LOG" 2>&1 || die "Signieren fehlgeschlagen."
+fi
 rm -rf "$APP"
 ditto "$APP_BUILD" "$APP" || die "App konnte nicht installiert werden."
 ok "App → ~/Applications/L00PTH13F.app"
@@ -115,7 +149,6 @@ ok "App → ~/Applications/L00PTH13F.app"
 echo
 echo "  ${YEL}●${R} ${BOLD}Fertig.${R} L00P//TH13F startet jetzt."
 echo "  ${DIM}Beim ersten Start: Bildschirm- & Systemaudioaufnahme erlauben, App neu starten.${R}"
-echo "  ${DIM}Nach jedem neuen Build fragt macOS die Erlaubnis erneut ab (neue Signatur).${R}"
 echo "  ${DIM}Nächstes Mal: einfach wieder doppelklicken – holt Updates und baut nur Geändertes.${R}"
 echo
 open "$APP"

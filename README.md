@@ -88,8 +88,19 @@ Xcode-App**. Option im Terminal: `--clean`.
 open build/L00PTH13F.app
 ```
 
-**Erster Start:** macOS fragt nach „Bildschirm- & Systemaudioaufnahme“ → erlauben, App neu starten.
-Nach jedem neuen Build fragt macOS die Erlaubnis erneut ab (die Signatur ändert sich).
+**Erster Start:** macOS fragt nach „Bildschirm- & Systemaudioaufnahme“ → erlauben, App neu starten
+(Knopf NEU STARTEN im gelben Hinweis).
+
+**Fragt immer wieder nach der Erlaubnis?** macOS bindet die Erlaubnis an die Signatur. Die ZIP aus der CI
+ist nur ad-hoc signiert – nach jedem Update ist sie für macOS eine „neue“ App. Dann:
+
+1. L00P//TH13F beenden, in *Systemeinstellungen › Datenschutz & Sicherheit › Bildschirmaufnahme* alle
+   L00PTH13F-Einträge mit „−“ entfernen
+2. Terminal: `tccutil reset ScreenCapture com.b3l3ktron.l00pth13f`
+3. Nur **eine** Kopie behalten (in *Programme*), starten, erlauben, NEU STARTEN
+
+Dauerhaft lösen: mit dem Ein-Klick-Builder bauen – er legt einmalig das Zertifikat „L00PTH13F Local
+Signing“ im Schlüsselbund an und signiert damit; die Erlaubnis bleibt dann über Updates erhalten.
 
 **Kein Ton aus einer App?** Manche Apps spielen über Hilfsprozesse ab. Dann die Quelle
 „Alle Apps (Systemaudio)“ wählen.
