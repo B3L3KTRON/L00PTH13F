@@ -7,22 +7,36 @@ erkanntem Tempo, Downbeat und Tonart. Raus geht's per Drag & Drop direkt ins DAW
 
 ## Workflow
 
-1. Quelle wählen (oben rechts) → **ACTIVE** einschalten.
-2. Irgendwas abspielen (YouTube-Video im Browser, Spotify, …).
-3. **GRAB** holt die letzten 15 s / 30 s / 60 s / 2 min – auch nachträglich.
-4. Tempo, Raster und Tonart werden erkannt, der Loop sitzt auf der „Eins“.
-5. Loop ziehen (Takte, mit ⌥ Schläge), Länge 1–16 Takte, **RANDOMIZE LOOP** würfelt eine neue Stelle.
-6. **PLAY** – neue Loops werden exakt an der Loopgrenze getauscht, nichts fällt aus dem Takt.
-7. WAV-Knopf ins DAW **ziehen** oder klicken zum Speichern. Dateiname: `L00PTH13F_121bpm_Amin_2bars_Chrome.wav`.
+1. Quelle wählen (oben rechts) → **ACTIVE** einschalten, irgendwas abspielen.
+2. **GRAB** holt die letzten 15 s / 30 s / 60 s / 2 min – auch nachträglich. Tempo, Raster, Downbeat und Tonart werden erkannt.
+3. Loop ziehen (Takte, mit ⌥ Schläge), 1–16 Takte, **RANDOMIZE LOOP** würfelt eine neue Stelle.
+4. **PLAY** – neue Loops werden exakt an der Loopgrenze getauscht.
+5. **WAV ziehen** ins DAW oder **MERKEN** (⌘S) in die Bibliothek – immer mit allen Effekten, Warp und Key-Lock gerendert.
 
-Audiodateien lassen sich auch einfach ins Fenster ziehen.
+### Funktionen
+
+| Bereich | Was es kann |
+|---|---|
+| **Clear** | CLEAR verwirft Clip + Loop (⌘Z holt ihn zurück), Mülleimer im Retro-Buffer leert den Puffer |
+| **Stutter** | 1/4 · 1/8 · 1/16 · 1/32 gedrückt halten (oder Tasten 1–4). RAMP = wird schneller, DROP = Tonhöhe fällt. Beim Loslassen exakt wieder im Takt |
+| **Stems** | FULL · DRUMS · BASS · VOCALS · OTHER über der Wellenform. „Stems light“ per DSP (HPSS + Mitte/Seite), Summe = Original. KI-Qualität (Demucs) folgt |
+| **SLICER** | 8/16 Slices, pro Slice: anderer Slice, rückwärts, Ratchet ×2/×4, Gate, stumm. Würfeln von mild bis wild. Klickfrei durch 2,5-ms-Mikro-Fades nur an echten Sprüngen |
+| **SAMPLER** | 16 Pads = 16 Slices, 16-Step-Sequencer mit Swing, Modi Rhythm / Melody / Chords (Dreiklänge der erkannten Tonart), Velocity, Länge, Pad/Loop-Mix, Würfel. **MIDI-Clip** per Drag & Drop (Rhythm: Drum-Rack ab C1) |
+| **FX** | Filter (LP/BP/HP, TPT-SVF) → Drive → Chorus → Phaser → Delay (tempo-synchron, Ping-Pong) → Reverb. Jedes Modul würfelbar, „Roll the dice“ für alle |
+| **Warp · Key-Lock** | Loop auf Projekttempo strecken und/oder in die Projekttonart transponieren – unabhängig voneinander (AVAudioUnitTimePitch, live und beim Export) |
+| **Ableton Link** | LINK oben: Tempo folgt der Session, die Loop-Eins sitzt auf der Takt-Eins. Zahl = verbundene Apps |
+| **LIBRARY** | `~/Music/L00P TH13F`, Suche nach Name/Quelle/BPM/Tonart/Tag, Vorhören, Tags, Ziehen ins DAW, zurückladen, Papierkorb |
+| **MIDI** | MIDI-Learn für 22 Ziele (Grab, Play, Stutter halten, Würfel, alle FX-Mixe, Cutoff …), jedes Gerät, wird gespeichert |
 
 | Taste | Funktion |
 |---|---|
 | Space | Play / Stop |
 | R | Loop würfeln |
 | G | Grab |
+| 1–4 (halten) | Stutter 1/4 · 1/8 · 1/16 · 1/32 |
 | ← → | Loop um einen Takt verschieben |
+| ⌘S | In die Bibliothek merken |
+| ⌘Z | Clear rückgängig |
 
 ## Technik
 
@@ -32,11 +46,16 @@ Audiodateien lassen sich auch einfach ins Fenster ziehen.
 | Retro-Buffer | Ringpuffer, 5 min, thread-sicher |
 | Analyse (`Sources/TLCore`, C99) | Spektraler Fluss → Autokorrelation mit Tempo-Prior → Feinsuche ±4 % mit Phasenraster → Oktav-Korrektur über das Bassband → Downbeat aus Bass/Harmoniewechsel gegen Backbeat → Feinjustage auf Sample-Ebene; Tonart per Chroma (Spektralspitzen) + Krumhansl-Profile |
 | Loop-Schnitt | Länge samplegenau aus BPM, Start auf Nulldurchgang (±1,5 ms), 6 ms Naht-Überblendung mit dem Material hinter dem Loopende |
-| Wiedergabe | AVAudioSourceNode, echtzeitsicher (keine Allokation im Audio-Thread), Loop-Tausch an der Loopgrenze |
+| Engine (`tl_engine.c`, C99) | Transport → Stutter → Slicer → Loop + Sampler-Stimmen → 6 Effekte; keine Allokation im Audio-Thread; Offline-Render mit einem Vorlauf, damit Delay-/Reverb-Fahnen nahtlos loopen; 73× Echtzeit mit allen Effekten |
+| Wiedergabe | AVAudioSourceNode → AVAudioUnitTimePitch (Warp/Key-Lock), Loop-Tausch an der Loopgrenze, Link-Sync im Audio-Thread |
+| Stems / MIDI (`tl_extra.c`) | STFT-HPSS mit Median-Filtern, Wiener-Masken, Mitte/Seite für Vocals; SMF-Writer (Format 0, 96 PPQ) |
+| Link (`Sources/LinkC`) | Ableton Link 4.1.1 + Asio (unverändert eingebunden), schmale C-Schnittstelle `tl_link.h` |
 | Export | WAV 24 bit, 48 kHz |
 
-Tests des DSP-Kerns: 10 synthetische Tracks (75–174 BPM, Dur/Moll, versetzter Start) + 10 harte Fälle
+Tests (laufen bei jedem Build): Analyse – 10 synthetische Tracks (75–174 BPM, Dur/Moll, versetzter Start) + 10 harte Fälle
 (ohne Bass, Rauschen): Tempo 20/20, Tonart 20/20, Downbeat-Fehler ≤ 1,1 ms, Loop-Naht exakt.
+Engine – Slicer bitgenau/klickfrei (40 Zufallsmuster), Stutter periodisch und nach dem Loslassen taktgenau, Filter −40 dB, Delay samplegenau, Stabilität bei maximaler Rückkopplung, Sampler-Timing inkl. Swing.
+Extras – gültige MIDI-Dateien, Stems summieren exakt zum Original und treffen die richtigen Quellen.
 
 ## Download & Installieren
 
@@ -75,12 +94,14 @@ Nach jedem neuen Build fragt macOS die Erlaubnis erneut ab (die Signatur ändert
 
 ## Roadmap
 
-- **Stems:** Drums / Bass / Vocals / Rest lokal per HTDemucs (CoreML)
-- **Sampler-Tab:** Slices auf 16 Pads, Melody / Chords / Rhythm, Swing, Velocity, Würfel mit „mild ↔ wild“
-- **FX-Tab:** Filter, Delay, Reverb, Saturation, Chorus, Phaser – einzeln würfelbar
-- **Warp & Key-Lock:** Loop auf Projekttempo/-tonart ziehen (Rubber Band – Lizenz beachten: GPL oder kommerziell)
-- **Ableton Link**, MIDI-Export, MIDI-Learn
-- **Loop-Bibliothek** mit Quelle, BPM, Tonart und Tags
+- **Stems in KI-Qualität:** HTDemucs lokal über CoreML (statt „Stems light“)
+- Link: Start/Stop-Sync, Ausgabelatenz ausgleichen
+- Sampler: Pattern-Längen ≠ 1 Takt, mehrere Patterns
+- Presets für Slicer/FX/Sampler
+
+## Lizenz-Hinweis
+
+Enthält **Ableton Link** (GPLv2 oder später). Für eine kommerzielle, nicht-GPL-Veröffentlichung ist eine Lizenz von Ableton nötig (link-devs@ableton.com).
 
 Beim Veröffentlichen von Samples aus fremden Aufnahmen gelten die üblichen Rechte – die App nimmt nur
 auf, was ohnehin auf dem Mac abgespielt wird, und lädt nichts herunter.
