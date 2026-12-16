@@ -9,6 +9,7 @@
 
 #include <Eigen/Dense>
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <cmath>
 #include <mutex>
@@ -24,6 +25,9 @@ extern "C" {
 
 TLDemucs *tl_demucs_load(const char *path) {
     if (!path) return nullptr;
+    // Wir parallelisieren selbst über Segmente: BLAS (Accelerate) pro Thread einspurig,
+    // sonst konkurrieren die internen BLAS-Threads mit unseren.
+    setenv("VECLIB_MAXIMUM_THREADS", "1", 0);
     auto *m = new TLDemucs;
     bool ok = false;
     try { ok = demucscpp::load_demucs_model(std::string(path), &m->model); } catch (...) { ok = false; }
@@ -40,9 +44,14 @@ int tl_demucs_separate(TLDemucs *m, const float *L, const float *R, int n, int t
     if (!m || !L || !out || n <= 0) return -1;
     if (!R) R = L;
     const int S = tl_demucs_sources(m);
-    const int O = TL_DEMUCS_SAMPLE_RATE * 3 / 4;                // 0,75 s Überlappung
-    const int minSeg = TL_DEMUCS_SAMPLE_RATE * 8;               // Segmente nicht kürzer als 8 s
-    int T = std::max(1, std::min(threads, n / minSeg));
+    // Demucs rechnet intern in Blöcken von 7,8 s. Segmente werden so gewählt, dass
+    // Kern + 2 x Überlappung genau einen Block füllen – so arbeitet jeder Thread
+    // einen Block, statt dass ein Thread zwei halbe Blöcke rechnet.
+    const int O = TL_DEMUCS_SAMPLE_RATE / 2;                    // 0,5 s Überlappung je Seite
+    const int block = (int)(7.8 * TL_DEMUCS_SAMPLE_RATE);
+    const int core = block - 2 * O;
+    int T = std::max(1, (n + core - 1) / core);
+    if (T > threads) T = std::max(1, threads);                  // mehr Material als Threads: längere Segmente
     const int segLen = (n + T - 1) / T;
 
     std::vector<float> acc((size_t)S * 2 * n, 0.f);

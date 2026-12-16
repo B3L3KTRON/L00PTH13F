@@ -177,7 +177,7 @@ final class DemucsEngine: @unchecked Sendable {
         let ptrs: [UnsafeMutablePointer<Float>?] = bufs
         let box = Unmanaged.passRetained(ProgressBox { progress(0.03 + 0.92 * $0) })
         defer { box.release() }
-        let threads = Int32(min(8, max(1, ProcessInfo.processInfo.activeProcessorCount - 2)))
+        let threads = Int32(min(12, max(1, ProcessInfo.processInfo.activeProcessorCount - 2)))
         // Mehrere Trennungen gleichzeitig vermeiden (Speicher/CPU)
         lock.lock()
         let rc = c44.l.withUnsafeBufferPointer { lp in

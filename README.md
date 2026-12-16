@@ -19,7 +19,7 @@ erkanntem Tempo, Downbeat und Tonart. Raus geht's per Drag & Drop direkt ins DAW
 |---|---|
 | **Clear** | CLEAR verwirft Clip + Loop (⌘Z holt ihn zurück), Mülleimer im Retro-Buffer leert den Puffer |
 | **Stutter** | 1/4 · 1/8 · 1/16 · 1/32 gedrückt halten (oder Tasten 1–4). RAMP = wird schneller, DROP = Tonhöhe fällt. Beim Loslassen exakt wieder im Takt |
-| **Stems** | FULL · DRUMS · BASS · VOCALS · OTHER über der Wellenform. „Stems light“ per DSP (HPSS + Mitte/Seite), Summe = Original. KI-Qualität (Demucs) folgt |
+| **Stems** | FULL · DRUMS · BASS · VOCALS · OTHER über der Wellenform. **KI**: HTDemucs v4 lokal (demucs.cpp, BLAS über Accelerate, ein Thread pro 7,8-s-Block); das Modell (84 MB) lädt die App beim ersten Mal aus dem Release `models` und prüft die SHA-256. **LIGHT**: sofortige DSP-Trennung (HPSS + Mitte/Seite) als Rückfall |
 | **SLICER** | 8/16 Slices, pro Slice: anderer Slice, rückwärts, Ratchet ×2/×4, Gate, stumm. Würfeln von mild bis wild. Klickfrei durch 2,5-ms-Mikro-Fades nur an echten Sprüngen |
 | **SAMPLER** | 16 Pads = 16 Slices, 16-Step-Sequencer mit Swing, Modi Rhythm / Melody / Chords (Dreiklänge der erkannten Tonart), Velocity, Länge, Pad/Loop-Mix, Würfel. **MIDI-Clip** per Drag & Drop (Rhythm: Drum-Rack ab C1) |
 | **FX** | Filter (LP/BP/HP, TPT-SVF) → Drive → Chorus → Phaser → Delay (tempo-synchron, Ping-Pong) → Reverb. Jedes Modul würfelbar, „Roll the dice“ für alle |
@@ -49,13 +49,15 @@ erkanntem Tempo, Downbeat und Tonart. Raus geht's per Drag & Drop direkt ins DAW
 | Engine (`tl_engine.c`, C99) | Transport → Stutter → Slicer → Loop + Sampler-Stimmen → 6 Effekte; keine Allokation im Audio-Thread; Offline-Render mit einem Vorlauf, damit Delay-/Reverb-Fahnen nahtlos loopen; 73× Echtzeit mit allen Effekten |
 | Wiedergabe | AVAudioSourceNode → AVAudioUnitTimePitch (Warp/Key-Lock), Loop-Tausch an der Loopgrenze, Link-Sync im Audio-Thread |
 | Stems / MIDI (`tl_extra.c`) | STFT-HPSS mit Median-Filtern, Wiener-Masken, Mitte/Seite für Vocals; SMF-Writer (Format 0, 96 PPQ) |
+| KI-Stems (`Sources/DemucsC`) | demucs.cpp (MIT) + Eigen 3.4 (MPL2, ein kleiner Patch für clang), 48 → 44,1 → 48 kHz mit AVAudioConverter (höchste Qualität); Gewichte werden in der CI aus den offiziellen Meta-Gewichten erzeugt (`.github/workflows/model.yml`) |
 | Link (`Sources/LinkC`) | Ableton Link 4.1.1 + Asio (unverändert eingebunden), schmale C-Schnittstelle `tl_link.h` |
 | Export | WAV 24 bit, 48 kHz |
 
 Tests (laufen bei jedem Build): Analyse – 10 synthetische Tracks (75–174 BPM, Dur/Moll, versetzter Start) + 10 harte Fälle
 (ohne Bass, Rauschen): Tempo 20/20, Tonart 20/20, Downbeat-Fehler ≤ 1,1 ms, Loop-Naht exakt.
 Engine – Slicer bitgenau/klickfrei (40 Zufallsmuster), Stutter periodisch und nach dem Loslassen taktgenau, Filter −40 dB, Delay samplegenau, Stabilität bei maximaler Rückkopplung, Sampler-Timing inkl. Swing.
-Extras – gültige MIDI-Dateien, Stems summieren exakt zum Original und treffen die richtigen Quellen.
+Extras – gültige MIDI-Dateien, Stems light summieren exakt zum Original und treffen die richtigen Quellen.
+KI-Stems (Mac-CI mit echtem Modell) – Drums 99 %, Bass 100 %, Other 99 % im richtigen Stem, Summe der Stems −33 dB vom Mix.
 
 ## Download & Installieren
 
@@ -94,14 +96,14 @@ Nach jedem neuen Build fragt macOS die Erlaubnis erneut ab (die Signatur ändert
 
 ## Roadmap
 
-- **Stems in KI-Qualität:** HTDemucs lokal über CoreML (statt „Stems light“)
+- KI-Stems: Metal/GPU-Beschleunigung, 6-Spur-Modell (Gitarre, Klavier)
 - Link: Start/Stop-Sync, Ausgabelatenz ausgleichen
 - Sampler: Pattern-Längen ≠ 1 Takt, mehrere Patterns
 - Presets für Slicer/FX/Sampler
 
 ## Lizenz-Hinweis
 
-Enthält **Ableton Link** (GPLv2 oder später). Für eine kommerzielle, nicht-GPL-Veröffentlichung ist eine Lizenz von Ableton nötig (link-devs@ableton.com).
+Enthält **Ableton Link** (GPLv2 oder später), **demucs.cpp** (MIT), **Eigen** (MPL2); das Demucs-Modell stammt von Meta (MIT). Für eine kommerzielle, nicht-GPL-Veröffentlichung ist eine Lizenz von Ableton nötig (link-devs@ableton.com).
 
 Beim Veröffentlichen von Samples aus fremden Aufnahmen gelten die üblichen Rechte – die App nimmt nur
 auf, was ohnehin auf dem Mac abgespielt wird, und lädt nichts herunter.

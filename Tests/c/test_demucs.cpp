@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <thread>
 #include <vector>
 
 static double dot(const float *a, const float *b, int n) { double s = 0; for (int i = 0; i < n; i++) s += (double)a[i] * b[i]; return s; }
@@ -54,11 +55,12 @@ int main(int argc, char **argv) {
     std::vector<std::vector<float>> out(8, std::vector<float>(n));
     float *ptr[8]; for (int k = 0; k < 8; k++) ptr[k] = out[k].data();
     auto t0 = std::chrono::steady_clock::now();
-    int rc = tl_demucs_separate(m, L.data(), R.data(), n, 2, ptr, nullptr, nullptr);
+    int th = (int)std::thread::hardware_concurrency(); if (th < 1) th = 2;
+    int rc = tl_demucs_separate(m, L.data(), R.data(), n, th, ptr, nullptr, nullptr);
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     tl_demucs_free(m);
     int fails = 0;
-    std::printf("  %s  Trennung: rc=%d, 16 s Audio in %.1f s (%.2fx Echtzeit, 2 Threads)\n", rc == 0 ? "ok  " : "FAIL", rc, secs, 16.0 / secs);
+    std::printf("  %s  Trennung: rc=%d, 16 s Audio in %.1f s (%.2fx Echtzeit, %d Threads verfügbar)\n", rc == 0 ? "ok  " : "FAIL", rc, secs, 16.0 / secs, th);
     fails += rc != 0;
     // Demucs-Reihenfolge: 0 Drums, 1 Bass, 2 Other, 3 Vocals
     const char *nm[4] = {"Drums", "Bass", "Other", "Vocals"};
