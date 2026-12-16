@@ -1,0 +1,47 @@
+name: Demucs-Modell
+
+# Wandelt die offiziellen HTDemucs-v4-Gewichte (Meta, MIT) in das ggml-Format
+# von demucs.cpp um und legt sie als Release "models" ab. Die App lädt die Datei
+# beim ersten Gebrauch der KI-Stems von dort.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/model.yml"]
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: PyTorch (CPU) + Demucs
+        run: |
+          pip install --quiet torch==2.3.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet demucs==4.0.1 numpy==1.26.4
+
+      - name: Gewichte umwandeln
+        run: |
+          git clone --depth 1 https://github.com/sevagh/demucs.cpp /tmp/dcpp
+          git -C /tmp/dcpp checkout 4edae49 2>/dev/null || true
+          python /tmp/dcpp/scripts/convert-pth-to-ggml.py ./model
+          ls -la model
+          cd model && sha256sum ggml-model-htdemucs-4s-f16.bin | tee ggml-model-htdemucs-4s-f16.bin.sha256
+
+      - name: Release "models" aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view models >/dev/null 2>&1; then
+            git tag -f models && git push -f origin models
+            gh release create models --title "Modelle (KI-Stems)" --latest=false \
+              --notes "HTDemucs v4 (4 Spuren) im ggml-Format für demucs.cpp. Wird von L00P//TH13F automatisch geladen. Gewichte: Meta/facebookresearch demucs, MIT-Lizenz."
+          fi
+          gh release upload models model/ggml-model-htdemucs-4s-f16.bin model/ggml-model-htdemucs-4s-f16.bin.sha256 --clobber
