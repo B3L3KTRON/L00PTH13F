@@ -27,10 +27,24 @@ let package = Package(
                 .define("ASIO_VERSION_NAMESPACE", to: "link_asio_1_38_2"),
             ]
         ),
+        // KI-Stems: demucs.cpp (HTDemucs v4, MIT) + Eigen 3.4 (MPL2), BLAS über Accelerate
+        .target(
+            name: "DemucsC",
+            path: "Sources/DemucsC",
+            exclude: ["vendor", "demucs/LICENSE.txt"],
+            cxxSettings: [
+                .headerSearchPath("vendor/eigen"),
+                .headerSearchPath("demucs"),
+                .define("NDEBUG"),
+                .define("EIGEN_USE_BLAS"),
+                .unsafeFlags(["-O3"]),
+            ],
+            linkerSettings: [.linkedFramework("Accelerate")]
+        ),
         // Die Mac-App (SwiftUI + ScreenCaptureKit + AVAudioEngine + CoreMIDI)
         .executableTarget(
             name: "L00PTH13F",
-            dependencies: ["TLCore", "LinkC"],
+            dependencies: ["TLCore", "LinkC", "DemucsC"],
             path: "Sources/L00PTH13F"
         ),
     ],

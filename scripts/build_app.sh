@@ -15,6 +15,16 @@ for t in core engine extra; do
   ./build/test_$t
 done
 
+# KI-Stems testen, falls das Modell vorliegt (CI lädt es aus dem Release "models")
+MODEL=build/models/ggml-model-htdemucs-4s-f16.bin
+if [ -f "$MODEL" ]; then
+  echo "▸ KI-Stems (demucs.cpp) testen"
+  D=Sources/DemucsC
+  clang++ -std=c++17 -O3 -DNDEBUG -DEIGEN_USE_BLAS -I$D/vendor/eigen -I$D/demucs -I$D/include -I$D \
+    $D/demucs/*.cpp $D/tl_demucs.cpp Tests/c/test_demucs.cpp -framework Accelerate -o build/test_demucs
+  ./build/test_demucs "$MODEL"
+fi
+
 # --universal: Apple Silicon + Intel (braucht Xcode, z. B. auf dem CI-Runner)
 ARCHS=(--arch "$(uname -m)")
 for a in "$@"; do

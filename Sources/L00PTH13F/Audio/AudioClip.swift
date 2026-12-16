@@ -59,6 +59,37 @@ struct AudioClip {
         return out
     }
 
+    /// Abtastratenwandlung (höchste Qualität), Ergebnis Stereo.
+    func resampled(to rate: Double) -> AudioClip? {
+        if abs(rate - sampleRate) < 0.5 { return self }
+        guard let inBuf = pcmBuffer(),
+              let outFmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
+              let conv = AVAudioConverter(from: inBuf.format, to: outFmt) else { return nil }
+        conv.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+        let cap = AVAudioFrameCount(Double(count) * rate / sampleRate) + 4096
+        guard let outBuf = AVAudioPCMBuffer(pcmFormat: outFmt, frameCapacity: cap) else { return nil }
+        var fed = false
+        var err: NSError?
+        let st = conv.convert(to: outBuf, error: &err) { _, s in
+            if fed { s.pointee = .endOfStream; return nil }
+            fed = true
+            s.pointee = .haveData
+            return inBuf
+        }
+        guard st != .error, let ch = outBuf.floatChannelData else { return nil }
+        let n = Int(outBuf.frameLength)
+        return AudioClip(l: Array(UnsafeBufferPointer(start: ch[0], count: n)),
+                         r: Array(UnsafeBufferPointer(start: ch[1], count: n)), sampleRate: rate)
+    }
+
+    /// Auf exakt n Samples kürzen oder mit Stille auffüllen.
+    func fitted(to n: Int) -> AudioClip {
+        if count == n { return self }
+        if count > n { return AudioClip(l: Array(l[0..<n]), r: Array(r[0..<n]), sampleRate: sampleRate) }
+        let pad = [Float](repeating: 0, count: n - count)
+        return AudioClip(l: l + pad, r: r + pad, sampleRate: sampleRate)
+    }
+
     // MARK: Datei-Import (beliebiges Format -> 48 kHz Stereo)
 
     static let workingRate: Double = 48_000

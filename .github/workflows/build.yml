@@ -18,6 +18,11 @@ jobs:
       - name: Xcode-Version
         run: xcodebuild -version && swift --version
 
+      - name: KI-Modell für den Test holen (falls vorhanden)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download models -p 'ggml-model-htdemucs-4s-f16.bin' -D build/models || echo "Modell noch nicht im Release – KI-Test wird übersprungen"
+
       - name: DSP-Test + Build (Universal Binary)
         run: |
           chmod +x scripts/build_app.sh

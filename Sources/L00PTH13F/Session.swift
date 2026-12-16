@@ -46,7 +46,12 @@ final class Session: ObservableObject {
     // Stems
     @Published var stem: Stem = .full { didSet { if stem != oldValue { stemChanged() } } }
     @Published private(set) var stemProgress: Double?
+    @Published var aiStems = UserDefaults.standard.object(forKey: "aiStems") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(aiStems, forKey: "aiStems"); if aiStems != oldValue { stems = nil; stemChanged() } }
+    }
+    @Published private(set) var stemsAreAI = false
     private var stems: [AudioClip]?
+    let demucs = DemucsModel()
 
     // Loop
     @Published var bars: Int = 2 { didSet { if bars != oldValue { recut() } } }
@@ -104,6 +109,11 @@ final class Session: ObservableObject {
     init() {
         pushFX(); pushSlicer(); pushSampler(); pushWarp()
         midi.onTarget = { [weak self] t, v in self?.handleMIDI(t, v) }
+        demucs.onReady = { [weak self] in
+            guard let self else { return }
+            self.status = "KI-Modell bereit – Stems jetzt in Demucs-Qualität."
+            if self.stem != .full && !self.stemsAreAI { self.stems = nil; self.stemChanged() }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -214,7 +224,7 @@ final class Session: ObservableObject {
         if let c = clip { undo = (c, sourceName, analysis, stems); canUndoClear = true }
         player.clear()
         isPlaying = false
-        clip = nil; loop = nil; peaks = []; analysis = nil; stems = nil
+        clip = nil; loop = nil; peaks = []; analysis = nil; stems = nil; stemsAreAI = false
         stemTask?.cancel(); stemProgress = nil
         if stem != .full { stem = .full }
         loopLength = 0; keyName = "–"
@@ -240,7 +250,7 @@ final class Session: ObservableObject {
         if let old = clip { undo = (old, sourceName, analysis, stems); canUndoClear = true }
         clip = c
         sourceName = source
-        stems = nil
+        stems = nil; stemsAreAI = false
         stemTask?.cancel(); stemProgress = nil
         peaks = c.peaks(buckets: 1600)
         analysis = nil
@@ -288,17 +298,35 @@ final class Session: ObservableObject {
         if stem == .full || stems != nil { recut(); return }
         stemTask?.cancel()
         stemProgress = 0
-        status = "Trenne Stems (Drums, Bass, Vocals, Other) …"
+        let useAI = aiStems && demucs.isReady
+        let modelURL = demucs.modelURL
+        if aiStems && !demucs.isReady {
+            status = "KI-Modell fehlt – trenne erst mit Stems light. Für Demucs-Qualität: KI-MODELL LADEN."
+        } else {
+            status = useAI ? "KI-Trennung (HTDemucs v4) läuft – Drums, Bass, Vocals, Other …"
+                           : "Trenne Stems light (DSP) …"
+        }
+        let t0 = Date()
         stemTask = Task.detached(priority: .userInitiated) { [c] in
-            let res = StemSplitter.split(c) { f in
+            let report: (Double) -> Void = { f in
                 Task { @MainActor in if self.stemProgress != nil { self.stemProgress = f } }
             }
+            var res: [AudioClip]?
+            var ai = false
+            if useAI {
+                res = DemucsEngine.shared.split(c, modelURL: modelURL, progress: report)
+                ai = res != nil
+            }
+            if res == nil { res = StemSplitter.split(c, progress: report) }
             if Task.isCancelled { return }
+            let secs = Date().timeIntervalSince(t0)
             await MainActor.run {
                 self.stemProgress = nil
                 guard let res else { self.status = "Stem-Trennung fehlgeschlagen."; return }
                 self.stems = res
-                self.status = "Stems bereit – \(self.stem.title) läuft."
+                self.stemsAreAI = ai
+                self.status = String(format: "%@ in %.1f s – %@ läuft.", ai ? "KI-Stems (Demucs)" : "Stems light", secs, self.stem.title)
+                if useAI && !ai { self.status += " (KI-Modell ließ sich nicht laden – light verwendet)" }
                 self.recut()
             }
         }

@@ -243,8 +243,58 @@ struct StemPicker: View {
             if let p = s.stemProgress {
                 ProgressView(value: p).frame(width: 60).tint(Theme.mint)
             }
+            AIStemBadge(s: s, model: s.demucs)
         }
-        .help("Stems light (DSP): Drums, Bass, Vocals, Other – der Loop wird aus dem gewählten Stem geschnitten")
+        .help("Drums, Bass, Vocals, Other – der Loop wird aus dem gewählten Stem geschnitten")
+    }
+}
+
+/// KI-Stems: an/aus, Modell laden, Status
+struct AIStemBadge: View {
+    @ObservedObject var s: Session
+    @ObservedObject var model: DemucsModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { s.aiStems.toggle() } label: {
+                Text(s.aiStems ? "KI" : "LIGHT")
+                    .font(Theme.mono(9, .heavy))
+                    .foregroundStyle(s.aiStems && model.isReady ? Color.black : Theme.text)
+                    .padding(.horizontal, 6).frame(height: 18)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(s.aiStems && model.isReady ? Theme.neon : Theme.panelHi.opacity(0.9)))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(s.aiStems ? Theme.neon : Theme.line))
+            }
+            .buttonStyle(.plain)
+            .help(s.aiStems ? "KI-Stems (HTDemucs v4, lokal) – klicken für Stems light (DSP, sofort)" : "Stems light (DSP) – klicken für KI-Stems")
+            if s.aiStems {
+                switch model.state {
+                case .missing:
+                    Button { model.download() } label: {
+                        Label("KI-MODELL LADEN · \(DemucsModel.approxMB) MB", systemImage: "arrow.down.circle.fill")
+                            .font(Theme.mono(9, .heavy)).foregroundStyle(Color.black)
+                            .padding(.horizontal, 6).frame(height: 18)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.yellow))
+                    }
+                    .buttonStyle(.plain)
+                case .downloading(let p):
+                    ProgressView(value: p).frame(width: 70).tint(Theme.neon)
+                    Text("\(Int(p * 100)) %").font(Theme.mono(9, .bold)).foregroundStyle(Theme.text)
+                case .verifying:
+                    Text("PRÜFE …").font(Theme.mono(9, .bold)).foregroundStyle(Theme.text)
+                case .failed(let msg):
+                    Button { model.download() } label: {
+                        Label("NOCHMAL", systemImage: "exclamationmark.triangle.fill")
+                            .font(Theme.mono(9, .heavy)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).frame(height: 18)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.red))
+                    }
+                    .buttonStyle(.plain)
+                    .help(msg)
+                case .ready:
+                    EmptyView()
+                }
+            }
+        }
     }
 }
 
