@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>L00PTH13F</string>
+    <key>CFBundleDisplayName</key>
+    <string>L00P//TH13F</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.b3l3ktron.l00pth13f</string>
+    <key>CFBundleExecutable</key>
+    <string>L00PTH13F</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.music</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>L00P//TH13F greift den Ton anderer Apps ab, damit du daraus Loops samplen kannst. Bild wird nicht aufgezeichnet.</string>
+</dict>
+</plist>

@@ -1,0 +1,22 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode-Version
+        run: xcodebuild -version && swift --version
+      - name: Bauen und testen
+        run: |
+          chmod +x scripts/build_app.sh
+          ./scripts/build_app.sh --zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: L00PTH13F-app
+          path: build/L00PTH13F.zip
