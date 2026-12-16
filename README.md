@@ -38,22 +38,33 @@ Audiodateien lassen sich auch einfach ins Fenster ziehen.
 Tests des DSP-Kerns: 10 synthetische Tracks (75–174 BPM, Dur/Moll, versetzter Start) + 10 harte Fälle
 (ohne Bass, Rauschen): Tempo 20/20, Tonart 20/20, Downbeat-Fehler ≤ 1,1 ms, Loop-Naht exakt.
 
-## Bauen
+## Download & Installieren
 
-Voraussetzung: Xcode 15+ (bzw. Command Line Tools) auf Apple Silicon.
+### Fertige App (CI)
+
+Jeder Push auf `main` baut auf GitHub Actions (macOS 15, Intel-Runner) ein **Universal Binary**
+(läuft nativ auf Apple Silicon), testet den DSP-Kern und legt **`L00PTH13F-App.zip`** als Download an
+den Lauf: *Actions → macOS Build → neuester Lauf → Artifacts*.
+
+Nach dem Entpacken einmal im Terminal: `xattr -dr com.apple.quarantine L00PTH13F.app`
+(die App ist nur ad-hoc signiert), dann nach *Programme* ziehen.
+
+### Ein-Klick: Mac-Builder
+
+Repo klonen (oder per GitHub Desktop) und im Finder **`Build L00P TH13F.command`** doppelklicken.
+Der Builder prüft die Command Line Tools (bietet sie bei Bedarf an), holt den neuesten Stand, testet
+den DSP-Kern, baut die App, installiert sie nach `~/Applications` und startet sie. Braucht **keine
+Xcode-App**. Option im Terminal: `--clean`.
+
+### Manuell
 
 ```bash
 ./scripts/build_app.sh          # testet den C-Kern, baut build/L00PTH13F.app
 open build/L00PTH13F.app
 ```
 
-Oder über GitHub Actions (`.github/workflows/build.yml`, `macos-15`): Das fertige App-Zip liegt als
-Artefakt `L00PTH13F-app` am Build.
-
 **Erster Start:** macOS fragt nach „Bildschirm- & Systemaudioaufnahme“ → erlauben, App neu starten.
-Die App ist nur ad-hoc signiert. Bei einem Download aus GitHub einmal
-`xattr -dr com.apple.quarantine L00PTH13F.app` ausführen. Nach jedem neuen Build fragt macOS die
-Erlaubnis erneut ab (die Signatur ändert sich).
+Nach jedem neuen Build fragt macOS die Erlaubnis erneut ab (die Signatur ändert sich).
 
 **Kein Ton aus einer App?** Manche Apps spielen über Hilfsprozesse ab. Dann die Quelle
 „Alle Apps (Systemaudio)“ wählen.

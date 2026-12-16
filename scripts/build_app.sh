@@ -1,7 +1,8 @@
 #!/bin/bash
-# Baut L00PTH13F.app (Apple Silicon) aus dem Swift-Package.
+# Baut L00PTH13F.app aus dem Swift-Package (Standard: Architektur dieses Macs).
 #   ./scripts/build_app.sh          -> build/L00PTH13F.app
 #   ./scripts/build_app.sh --zip    -> zusätzlich build/L00PTH13F.zip
+#   ./scripts/build_app.sh --universal --zip   -> Universal Binary (CI)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,9 +12,15 @@ mkdir -p build
 clang -O2 -std=gnu99 -Wall -ISources/TLCore/include Tests/c/test_core.c Sources/TLCore/tl_core.c -lm -o build/test_core
 ./build/test_core
 
-echo "▸ swift build (release, arm64)"
-swift build -c release --arch arm64
-BIN="$(swift build -c release --arch arm64 --show-bin-path)/L00PTH13F"
+# --universal: Apple Silicon + Intel (braucht Xcode, z. B. auf dem CI-Runner)
+ARCHS=(--arch "$(uname -m)")
+for a in "$@"; do
+  if [ "$a" = "--universal" ]; then ARCHS=(--arch arm64 --arch x86_64); fi
+done
+echo "▸ swift build (release, ${ARCHS[*]})"
+swift build -c release "${ARCHS[@]}"
+BIN="$(swift build -c release "${ARCHS[@]}" --show-bin-path)/L00PTH13F"
+lipo -info "$BIN"
 
 echo "▸ App-Bundle bauen"
 rm -rf "$APP"
@@ -25,7 +32,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 echo "▸ Ad-hoc signieren"
 codesign --force --deep --sign - "$APP"
 
-if [ "${1:-}" = "--zip" ]; then
+if [[ " $* " == *" --zip "* ]]; then
   ditto -c -k --keepParent "$APP" build/L00PTH13F.zip
   echo "✓ build/L00PTH13F.zip"
 fi

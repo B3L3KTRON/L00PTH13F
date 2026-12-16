@@ -1,22 +1,42 @@
-name: build
+name: macOS Build
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 jobs:
-  macos:
-    runs-on: macos-15
+  build:
+    runs-on: macos-15-intel   # Intel-Runner (Apple-Silicon-Runner oft ausgelastet); Universal Binary läuft trotzdem nativ auf M-Macs
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
       - name: Xcode-Version
         run: xcodebuild -version && swift --version
-      - name: Bauen und testen
+
+      - name: DSP-Test + Build (Universal Binary)
         run: |
           chmod +x scripts/build_app.sh
-          ./scripts/build_app.sh --zip
+          ./scripts/build_app.sh --universal --zip
+
+      - name: Paket schnüren
+        run: |
+          mkdir -p dist
+          cp build/L00PTH13F.zip dist/L00PTH13F-App.zip
+
       - uses: actions/upload-artifact@v4
         with:
-          name: L00PTH13F-app
-          path: build/L00PTH13F.zip
+          name: L00PTH13F-macOS-${{ github.sha }}
+          path: dist/*.zip
+
+  linux-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: DSP-Kern testen
+        run: |
+          gcc -O2 -std=c99 -Wall -Wextra -ISources/TLCore/include Tests/c/test_core.c Sources/TLCore/tl_core.c -lm -o test_core
+          ./test_core
