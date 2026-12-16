@@ -40,6 +40,10 @@ Tests des DSP-Kerns: 10 synthetische Tracks (75–174 BPM, Dur/Moll, versetzter 
 
 ## Download & Installieren
 
+### Fertige App – direkter Download
+
+**[L00PTH13F-App.zip](https://github.com/B3L3KTRON/L00PTH13F/releases/latest/download/L00PTH13F-App.zip)** (immer der neueste Build von `main`, auch ohne GitHub-Login)
+
 ### Fertige App (CI)
 
 Jeder Push auf `main` baut auf GitHub Actions (macOS 15, Intel-Runner) ein **Universal Binary**

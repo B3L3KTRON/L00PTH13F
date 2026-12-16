@@ -154,9 +154,10 @@ final class Session: ObservableObject {
         analysisTask?.cancel()
         analysisTask = Task.detached(priority: .userInitiated) { [c] in
             let mono = c.mono()
-            var a = TLAnalysis()
-            let rc = mono.withUnsafeBufferPointer {
-                tl_analyze($0.baseAddress, Int32($0.count), Int32(c.sampleRate), 0, 0, &a)
+            let (rc, a): (Int32, TLAnalysis) = mono.withUnsafeBufferPointer { p in
+                var r = TLAnalysis()
+                let code = tl_analyze(p.baseAddress, Int32(p.count), Int32(c.sampleRate), 0, 0, &r)
+                return (code, r)
             }
             if Task.isCancelled { return }
             await MainActor.run { self.finishAnalysis(rc == 0 ? a : nil) }

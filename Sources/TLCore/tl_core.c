@@ -204,7 +204,7 @@ int tl_analyze(const float *x, int n, int sr, double min_bpm, double max_bpm, TL
     // 1) grobe Periode per Autokorrelation mit Tempo-Prior (log-Gauß um 120)
     int lmin = (int)floor(fps * 60.0 / max_bpm), lmax = (int)ceil(fps * 60.0 / min_bpm);
     if (lmax >= frames / 2) lmax = frames / 2 - 1;
-    double bestv = -1, bestl = lmin, sumv = 0; int nv = 0;
+    double bestv = -1, bestl = lmin;
     for (int l = lmin; l <= lmax; l++) {
         double r = 0;
         for (int i = 0; i + l < frames; i++) r += (double)env[i] * env[i + l];
@@ -213,7 +213,6 @@ int tl_analyze(const float *x, int n, int sr, double min_bpm, double max_bpm, TL
         double oct = log2(bpm / 120.0);
         double w = exp(-0.5 * oct * oct / (0.9 * 0.9));
         double v = r * w;
-        sumv += v; nv++;
         if (v > bestv) { bestv = v; bestl = l; }
     }
     double rough_bpm = 60.0 * fps / bestl;
