@@ -489,6 +489,18 @@ class Tensor : public TensorBase<Tensor<Scalar_, NumIndices_, Options_, IndexTyp
     }
 #endif
 
+    /** L00P//TH13F-Patch: std::array mit anderem Indextyp (z. B. int), wie in
+        neueren Eigen-Versionen. Clang lehnt sonst Tensor-Zuweisungen aus
+        slice()/reshape() mit Eigen::array<int, N> ab. */
+    template<typename T, std::size_t N,
+             typename std::enable_if<!std::is_same<T, Index>::value && N == NumIndices, int>::type = 0>
+    EIGEN_DEVICE_FUNC void resize(const std::array<T, N>& dimensions)
+    {
+      array<Index, NumIndices> dims;
+      for (int i = 0; i < NumIndices; ++i) dims[i] = static_cast<Index>(dimensions[i]);
+      resize(dims);
+    }
+
     /** Custom Dimension */
 #ifdef EIGEN_HAS_SFINAE
     template<typename CustomDimension,
