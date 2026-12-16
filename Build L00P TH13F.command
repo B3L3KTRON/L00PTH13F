@@ -83,7 +83,7 @@ fi
 
 # --- 3. DSP-Kern testen ----------------------------------------------------------
 step "DSP-Kern testen ${DIM}(Tempo, Downbeat, Tonart, Loop-Naht)${R}"
-run "teste" bash -c 'xcrun clang -O2 -std=gnu99 -Wall -ISources/TLCore/include Tests/c/test_core.c Sources/TLCore/tl_core.c -lm -o build/test_core && ./build/test_core' \
+run "teste" bash -c 'C="Sources/TLCore/tl_core.c Sources/TLCore/tl_engine.c Sources/TLCore/tl_extra.c"; for t in core engine extra; do xcrun clang -O2 -std=gnu99 -Wall -ISources/TLCore/include Tests/c/test_$t.c $C -lm -o build/test_$t && ./build/test_$t || exit 1; done' \
     || die "DSP-Test fehlgeschlagen. Schick mir die letzten Zeilen aus dem Protokoll."
 ok "$(grep -E '^Tempo' "$LOG" | tail -1)"
 

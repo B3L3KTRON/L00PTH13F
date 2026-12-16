@@ -3,9 +3,23 @@ import Foundation
 import TLCore
 import UniformTypeIdentifiers
 
-/// Zentrale Steuerung: Capture -> Grab -> Analyse -> Loop -> Wiedergabe/Export.
+/// Zentrale Steuerung: Capture -> Grab -> Analyse -> Stems -> Loop -> Engine (Slicer/Stutter/Sampler/FX)
+/// -> Warp/Key-Lock -> Wiedergabe / Export / Bibliothek.
 @MainActor
 final class Session: ObservableObject {
+    enum Tab: String, CaseIterable, Identifiable {
+        case loop = "LOOP", slicer = "SLICER", sampler = "SAMPLER", fx = "FX", library = "LIBRARY", midi = "MIDI"
+        var id: String { rawValue }
+    }
+
+    enum Stem: Int, CaseIterable, Identifiable {
+        case full = 0, drums, bass, vocals, other
+        var id: Int { rawValue }
+        var title: String { ["FULL", "DRUMS", "BASS", "VOCALS", "OTHER"][rawValue] }
+    }
+
+    @Published var tab: Tab = .loop
+
     // Quelle & Capture
     @Published var apps: [SourceApp] = []
     @Published var selectedApp: String? = nil          // nil = alle Apps
@@ -22,9 +36,17 @@ final class Session: ObservableObject {
     @Published private(set) var analysis: TLAnalysis?
     @Published private(set) var bpm: Double = 120
     @Published private(set) var keyName: String = "–"
+    @Published private(set) var keyRoot = 0
+    @Published private(set) var keyMinor = false
     @Published private(set) var keyConfidence: Double = 0
     @Published private(set) var tempoConfidence: Double = 0
     @Published private(set) var sourceName: String = ""
+    @Published private(set) var canUndoClear = false
+
+    // Stems
+    @Published var stem: Stem = .full { didSet { if stem != oldValue { stemChanged() } } }
+    @Published private(set) var stemProgress: Double?
+    private var stems: [AudioClip]?
 
     // Loop
     @Published var bars: Int = 2 { didSet { if bars != oldValue { recut() } } }
@@ -33,19 +55,56 @@ final class Session: ObservableObject {
     @Published private(set) var loop: AudioClip?
     @Published private(set) var isPlaying = false
     @Published private(set) var playhead: Double = 0      // 0..1 im Loop
-    @Published private(set) var exportURL: URL?
+    @Published private(set) var currentSlice = -1
+    @Published private(set) var currentStep = -1
+
+    // Slicer
+    @Published var slicerOn = false { didSet { pushSlicer() } }
+    @Published var sliceCount = 8 { didSet { pushSlicer() } }
+    @Published var sliceSteps: [TLSliceStep] = Session.identitySteps() { didSet { pushSlicer() } }
+    @Published var slicerAmount: Double = 0.5
+
+    // Stutter
+    @Published private(set) var stutterDiv: Int?
+    @Published var stutterRamp = false
+    @Published var stutterDrop = false
+
+    // FX
+    @Published var fx: TLFXParams = Session.defaultFX() { didSet { pushFX() } }
+    @Published var fxAmount: Double = 0.6
+
+    // Sampler
+    @Published var sampler = SamplerModel() { didSet { if sampler != oldValue { pushSampler() } } }
+    @Published var selectedPad = 0
+    @Published var samplerAmount: Double = 0.5
+
+    // Warp / Key-Lock / Link
+    @Published var warpOn = false { didSet { pushWarp() } }
+    @Published var targetBPM: Double = 120 { didSet { pushWarp() } }
+    @Published var keyLockOn = false { didSet { pushWarp() } }
+    @Published var targetKeyRoot = 9 { didSet { pushWarp() } }
+    @Published var targetKeyMinor = true { didSet { pushWarp() } }
+    @Published var linkOn = false { didSet { setLink(linkOn) } }
+    @Published private(set) var linkPeers = 0
 
     @Published var status: String = "Quelle wählen, aktivieren, abspielen – dann GRAB."
 
     static let barChoices = [1, 2, 4, 8, 16]
     let retro = RetroBuffer(seconds: 300, sampleRate: AudioClip.workingRate)
+    let library = LibraryStore()
+    let midi = MIDIController()
+    let link = LinkSession()
     private lazy var engine = CaptureEngine(buffer: retro)
-    private let player = LoopPlayer()
+    let player = LoopPlayer()
     private var timer: Timer?
     private var analysisTask: Task<Void, Never>?
+    private var stemTask: Task<Void, Never>?
+    private var undo: (clip: AudioClip, source: String, analysis: TLAnalysis?, stems: [AudioClip]?)?
 
     init() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
+        pushFX(); pushSlicer(); pushSampler(); pushWarp()
+        midi.onTarget = { [weak self] t, v in self?.handleMIDI(t, v) }
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
@@ -59,10 +118,19 @@ final class Session: ObservableObject {
             level *= 0.8
         }
         playhead = isPlaying ? player.position : 0
+        let sl = player.currentSlice, st = player.currentStep
+        if sl != currentSlice { currentSlice = sl }
+        if st != currentStep { currentStep = st }
+        if linkOn {
+            let peers = link.peers
+            if peers != linkPeers { linkPeers = peers }
+            let t = link.tempo
+            if abs(t - targetBPM) > 0.01 { targetBPM = t; if !warpOn { warpOn = true } }
+        }
         player.housekeeping()
     }
 
-    // MARK: Quelle & Capture
+    // MARK: - Quelle & Capture
 
     func refreshApps() async {
         do {
@@ -103,7 +171,7 @@ final class Session: ObservableObject {
 
     func selectApp(_ id: String?) {
         selectedApp = id
-        if isCapturing { setActive(true) }   // neu starten mit neuer Quelle
+        if isCapturing { setActive(true) }
     }
 
     var currentSourceName: String {
@@ -117,9 +185,8 @@ final class Session: ObservableObject {
         }
     }
 
-    // MARK: Grab / Import
+    // MARK: - Grab / Import / Clear
 
-    /// Holt die letzten `seconds` Sekunden aus dem Retro-Buffer.
     func grab(seconds: Double? = nil) {
         let s = seconds ?? grabSeconds
         let c = retro.snapshot(seconds: s)
@@ -142,13 +209,42 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Loop und Clip verwerfen (rückgängig machbar).
+    func clearLoop() {
+        if let c = clip { undo = (c, sourceName, analysis, stems); canUndoClear = true }
+        player.clear()
+        isPlaying = false
+        clip = nil; loop = nil; peaks = []; analysis = nil; stems = nil
+        stemTask?.cancel(); stemProgress = nil
+        if stem != .full { stem = .full }
+        loopLength = 0; keyName = "–"
+        status = "Geleert. ⌘Z holt den letzten Clip zurück."
+    }
+
+    /// Retro-Buffer leeren: "ab jetzt neu mithören".
+    func clearBuffer() {
+        retro.reset()
+        bufferSeconds = 0
+        status = "Retro-Buffer geleert – hört ab jetzt neu mit."
+    }
+
+    func undoClear() {
+        guard let u = undo else { return }
+        undo = nil; canUndoClear = false
+        clip = u.clip; sourceName = u.source; stems = u.stems
+        peaks = u.clip.peaks(buckets: 1600)
+        if let a = u.analysis { finishAnalysis(a) } else { load(u.clip, source: u.source) }
+    }
+
     private func load(_ c: AudioClip, source: String) {
+        if let old = clip { undo = (old, sourceName, analysis, stems); canUndoClear = true }
         clip = c
         sourceName = source
+        stems = nil
+        stemTask?.cancel(); stemProgress = nil
         peaks = c.peaks(buckets: 1600)
         analysis = nil
         loop = nil
-        exportURL = nil
         isAnalyzing = true
         status = String(format: "%.1f s geholt – analysiere Tempo, Raster und Tonart …", c.duration)
         analysisTask?.cancel()
@@ -160,31 +256,61 @@ final class Session: ObservableObject {
                 return (code, r)
             }
             if Task.isCancelled { return }
-            await MainActor.run { self.finishAnalysis(rc == 0 ? a : nil) }
+            await MainActor.run {
+                self.isAnalyzing = false
+                if rc == 0 { self.finishAnalysis(a) } else { self.status = "Analyse fehlgeschlagen – Clip zu kurz?" }
+            }
         }
+        if stem != .full { stemChanged() }
     }
 
-    private func finishAnalysis(_ a: TLAnalysis?) {
+    private func finishAnalysis(_ a: TLAnalysis) {
+        guard let c = clip else { return }
         isAnalyzing = false
-        guard let a, let c = clip else {
-            status = "Analyse fehlgeschlagen – Clip zu kurz?"
-            return
-        }
         analysis = a
         bpm = a.bpm
+        if !warpOn && !linkOn { targetBPM = (a.bpm).rounded() }
         tempoConfidence = a.tempo_confidence
         keyConfidence = a.key_confidence
-        var buf = [CChar](repeating: 0, count: 16)
-        tl_key_name(a.key_root, a.key_minor, &buf, 16)
-        keyName = String(cString: buf)
-        // Start: erster Downbeat, der noch einen ganzen Loop + Überblendung zulässt
+        keyRoot = Int(a.key_root); keyMinor = a.key_minor != 0
+        keyName = KeyMath.name(root: keyRoot, minor: keyMinor)
         fitBars()
         let start = latestFittingDownbeat(near: Double(c.count) * 0.25)
         setLoopStart(start)
-        status = String(format: "%.1f BPM · %@ · Loop %d Takte. Ziehen, würfeln oder exportieren.", bpm, keyName, bars)
+        pushWarp()
+        status = String(format: "%.1f BPM · %@ · Loop %d Takte. Ziehen, würfeln, slicen oder exportieren.", bpm, keyName, bars)
     }
 
-    // MARK: Tempo-Korrektur
+    // MARK: - Stems
+
+    private func stemChanged() {
+        guard let c = clip else { return }
+        if stem == .full || stems != nil { recut(); return }
+        stemTask?.cancel()
+        stemProgress = 0
+        status = "Trenne Stems (Drums, Bass, Vocals, Other) …"
+        stemTask = Task.detached(priority: .userInitiated) { [c] in
+            let res = StemSplitter.split(c) { f in
+                Task { @MainActor in if self.stemProgress != nil { self.stemProgress = f } }
+            }
+            if Task.isCancelled { return }
+            await MainActor.run {
+                self.stemProgress = nil
+                guard let res else { self.status = "Stem-Trennung fehlgeschlagen."; return }
+                self.stems = res
+                self.status = "Stems bereit – \(self.stem.title) läuft."
+                self.recut()
+            }
+        }
+    }
+
+    /// Aktive Quelle für den Loop: ganzer Clip oder gewählter Stem.
+    private var sourceClip: AudioClip? {
+        if stem == .full { return clip }
+        return stems?[stem.rawValue - 1] ?? clip
+    }
+
+    // MARK: - Tempo-Korrektur
 
     func setBPM(_ v: Double) {
         guard var a = analysis, v >= 40, v <= 300 else { return }
@@ -194,17 +320,17 @@ final class Session: ObservableObject {
         analysis = a
         fitBars()
         recut()
+        pushWarp()
     }
 
     func nudgeBPM(_ d: Double) { setBPM(bpm + d) }
     func halveBPM() { setBPM(bpm / 2) }
     func doubleBPM() { setBPM(bpm * 2) }
 
-    // MARK: Loop
+    // MARK: - Loop
 
     private var barLength: Double { 60.0 * AudioClip.workingRate / bpm * 4 }
 
-    /// Reduziert die Taktzahl, falls der Clip für den Loop zu kurz ist.
     private func fitBars() {
         guard let c = clip else { return }
         while bars > 1 && Double(bars) * barLength + 0.01 * AudioClip.workingRate > Double(c.count) {
@@ -221,8 +347,6 @@ final class Session: ObservableObject {
         return max(0, p)
     }
 
-    /// Setzt den Loopstart (wird aufs Raster gezogen) und schneidet neu.
-    /// commit = false: nur Anzeige (während des Ziehens), geschnitten wird beim Loslassen.
     func setLoopStart(_ pos: Double, beatsOnly: Bool = false, commit: Bool = true) {
         guard var a = analysis, let c = clip else { return }
         var p = tl_snap_to_grid(&a, pos, 4, beatsOnly ? 0 : 1)
@@ -238,9 +362,8 @@ final class Session: ObservableObject {
 
     func moveLoop(byBars n: Int) { setLoopStart(loopStart + Double(n) * barLength) }
 
-    /// Springt auf eine zufällige, nicht zu leise Stelle.
     func randomizeLoop() {
-        guard let a = analysis, let c = clip else { return }
+        guard let a = analysis, let c = sourceClip else { return }
         let len = Int(Double(bars) * barLength)
         var candidates: [(Double, Float)] = []
         var p = a.first_downbeat
@@ -257,7 +380,7 @@ final class Session: ObservableObject {
     }
 
     private func recut() {
-        guard let c = clip, analysis != nil, bpm > 0 else { return }
+        guard let c = sourceClip, analysis != nil, bpm > 0 else { return }
         fitBars()
         let len = Int(tl_loop_length(bpm, Int32(c.sampleRate), Int32(bars), 4).rounded())
         guard len > 0, len <= c.count else { return }
@@ -275,37 +398,253 @@ final class Session: ObservableObject {
         }
         guard s >= 0 else { return }
         loopLength = len
-        loop = AudioClip(l: oL, r: oR, sampleRate: c.sampleRate)
-        exportURL = nil
-        if isPlaying, let l = loop { try? player.play(l) }   // Tausch an der Loopgrenze
+        let l = AudioClip(l: oL, r: oR, sampleRate: c.sampleRate)
+        loop = l
+        player.setLoop(l)            // läuft es, wird an der Loopgrenze getauscht
+        let b = bpm
+        player.withEngine { tl_engine_set_tempo($0, b) }
+        updateLinkLoopBeats()
     }
 
-    // MARK: Wiedergabe
+    // MARK: - Wiedergabe
 
     func togglePlay() {
         if isPlaying {
             player.stop()
             isPlaying = false
-        } else if let l = loop {
-            do { try player.play(l); isPlaying = true }
+        } else if loop != nil {
+            do { try player.play(); isPlaying = true }
             catch { status = "Audio-Ausgabe fehlgeschlagen: \(error.localizedDescription)" }
         }
     }
 
-    // MARK: Export
+    // MARK: - Stutter
 
-    var exportFileName: String {
-        Exporter.fileName(bpm: bpm, key: keyName, bars: bars, source: sourceName)
+    func stutter(_ div: Int?) {
+        stutterDiv = div
+        let ramp: Int32 = stutterRamp ? 1 : 0
+        let drop: Float = stutterDrop ? 1 : 0
+        player.withEngine { e in
+            if let d = div { tl_engine_stutter(e, 1, Int32(d), ramp, drop) } else { tl_engine_stutter(e, 0, 16, 0, 0) }
+        }
     }
 
-    /// Schreibt den Loop in den Drag-Ordner und liefert die Datei (für Drag & Drop).
+    // MARK: - Slicer
+
+    static func identitySteps() -> [TLSliceStep] {
+        var s = [TLSliceStep](repeating: TLSliceStep(), count: Int(TL_MAX_SLICES))
+        tl_slicer_identity(&s, Int32(TL_MAX_SLICES))
+        return s
+    }
+
+    private func pushSlicer() {
+        let steps = sliceSteps, on = slicerOn, n = sliceCount
+        player.withEngine { e in
+            steps.withUnsafeBufferPointer { tl_engine_set_slicer(e, on ? 1 : 0, Int32(n), $0.baseAddress) }
+        }
+    }
+
+    func randomizeSlicer() {
+        var s = Self.identitySteps()
+        tl_slicer_randomize(&s, Int32(sliceCount), Float(slicerAmount), UInt32.random(in: 1...UInt32.max))
+        sliceSteps = s
+        if !slicerOn { slicerOn = true }
+    }
+
+    func resetSlicer() { sliceSteps = Self.identitySteps() }
+
+    func cycleSliceSource(_ i: Int) { sliceSteps[i].src = (sliceSteps[i].src + 1) % Int32(sliceCount); if !slicerOn { slicerOn = true } }
+    func toggleSliceReverse(_ i: Int) { sliceSteps[i].reverse = sliceSteps[i].reverse == 0 ? 1 : 0; if !slicerOn { slicerOn = true } }
+    func cycleSliceRepeat(_ i: Int) {
+        let r = sliceSteps[i].repeats
+        sliceSteps[i].repeats = r == 1 ? 2 : r == 2 ? 4 : 1
+        if !slicerOn { slicerOn = true }
+    }
+    func cycleSliceGate(_ i: Int) {
+        let g = sliceSteps[i].gate
+        sliceSteps[i].gate = g > 0.9 ? 0.5 : g > 0.4 ? 0.25 : 1
+        if !slicerOn { slicerOn = true }
+    }
+    func toggleSliceMute(_ i: Int) { sliceSteps[i].gain = sliceSteps[i].gain > 0.5 ? 0 : 1; if !slicerOn { slicerOn = true } }
+
+    // MARK: - FX
+
+    static func defaultFX() -> TLFXParams {
+        var p = TLFXParams()
+        tl_fx_default(&p)
+        return p
+    }
+
+    private func pushFX() {
+        var p = fx
+        player.withEngine { tl_engine_set_fx($0, &p) }
+    }
+
+    func randomizeFX(_ slot: FXSlot?) {
+        var p = fx
+        tl_fx_randomize(&p, Int32(slot?.rawValue ?? -1), Float(fxAmount), UInt32.random(in: 1...UInt32.max))
+        fx = p
+    }
+
+    func resetFX(_ slot: FXSlot?) {
+        let d = Self.defaultFX()
+        guard let slot else { fx = d; return }
+        var p = fx
+        switch slot {
+        case .filter: p.filter_mix = 0
+        case .drive: p.drive = 0
+        case .chorus: p.chorus_mix = 0
+        case .phaser: p.phaser_mix = 0
+        case .delay: p.delay_mix = 0
+        case .reverb: p.reverb_mix = 0
+        }
+        fx = p
+    }
+
+    func isFXOn(_ slot: FXSlot) -> Bool {
+        switch slot {
+        case .filter: return fx.filter_mix > 0.001
+        case .drive: return fx.drive > 0.001
+        case .chorus: return fx.chorus_mix > 0.001
+        case .phaser: return fx.phaser_mix > 0.001
+        case .delay: return fx.delay_mix > 0.001
+        case .reverb: return fx.reverb_mix > 0.001
+        }
+    }
+
+    // MARK: - Sampler
+
+    private func pushSampler() {
+        var p = sampler.cParams()
+        player.withEngine { e in
+            tl_engine_set_slice_count(e, 16)
+            tl_engine_set_sampler(e, &p)
+        }
+    }
+
+    func triggerPad(_ pad: Int) {
+        selectedPad = pad
+        player.triggerPad(pad, semis: 0, velocity: 0.9)
+    }
+
+    func toggleStep(_ i: Int) {
+        sampler.pads[i] = sampler.pads[i] == selectedPad ? -1 : selectedPad
+        if sampler.mode == .chords && sampler.pads[i] >= 0 {
+            sampler.chords[i] = SamplerModel.triad(degree: 0, scale: scale)
+        }
+    }
+
+    func nudgeStepPitch(_ i: Int, _ d: Float) {
+        sampler.pitch[i] = max(-24, min(24, sampler.pitch[i] + d))
+    }
+
+    private var scale: [Int] { keyMinor ? SamplerModel.minorScale : SamplerModel.majorScale }
+
+    func randomizeSampler() {
+        var m = sampler
+        m.randomize(amount: samplerAmount, scale: scale, minor: keyMinor)
+        m.enabled = true
+        sampler = m
+    }
+
+    func clearSampler() {
+        var m = sampler
+        m.pads = [Int](repeating: -1, count: 16)
+        m.pitch = [Float](repeating: 0, count: 16)
+        sampler = m
+    }
+
+    /// MIDI-Datei des Patterns (für Drag & Drop / Speichern)
+    func prepareMIDI() -> URL? {
+        var p = sampler.cParams()
+        let need = tl_midi_write(&p, effectiveBPM, Int32(bars), nil, 0)
+        guard need > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: Int(need))
+        let got = bytes.withUnsafeMutableBufferPointer { tl_midi_write(&p, effectiveBPM, Int32(bars), $0.baseAddress, need) }
+        guard got == need else { return nil }
+        let name = "L00PTH13F_\(sampler.mode.title.lowercased())_\(Int(effectiveBPM.rounded()))bpm.mid"
+        let url = Exporter.dragFolder.appendingPathComponent(name)
+        do { try Data(bytes).write(to: url); return url } catch { status = "MIDI-Export fehlgeschlagen."; return nil }
+    }
+
+    func saveMIDI() {
+        guard let src = prepareMIDI() else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = src.lastPathComponent
+        panel.allowedContentTypes = [UTType(filenameExtension: "mid") ?? .data]
+        if panel.runModal() == .OK, let dst = panel.url {
+            try? FileManager.default.removeItem(at: dst)
+            try? FileManager.default.copyItem(at: src, to: dst)
+            status = "MIDI gespeichert: \(dst.lastPathComponent)"
+        }
+    }
+
+    // MARK: - Warp / Key-Lock / Link
+
+    var keyShift: Int {
+        KeyMath.shift(fromRoot: keyRoot, fromMinor: keyMinor, toRoot: targetKeyRoot, toMinor: targetKeyMinor)
+    }
+
+    var effectiveBPM: Double { warpOn ? targetBPM : bpm }
+    var effectiveKeyName: String {
+        keyLockOn && analysis != nil ? KeyMath.name(root: keyRoot + keyShift, minor: keyMinor) : keyName
+    }
+
+    private func pushWarp() {
+        let rate = warpOn && bpm > 0 ? targetBPM / bpm : 1
+        let cents = keyLockOn && analysis != nil ? Double(keyShift * 100) : 0
+        player.setWarp(rate: rate, cents: cents)
+    }
+
+    private func setLink(_ on: Bool) {
+        link.setEnabled(on)
+        if on {
+            link.setTempo(targetBPM)
+            let st = player.state
+            let linkRef = link
+            st.syncPosition = { [weak st] host, len in
+                guard st != nil else { return -1 }
+                return linkRef.loopPosition(hostTime: host, loopLength: len, loopBeats: 0)
+            }
+            updateLinkLoopBeats()
+            status = "Ableton Link an – Tempo und Takt folgen der Session."
+        } else {
+            player.state.syncPosition = nil
+            linkPeers = 0
+        }
+    }
+
+    private func updateLinkLoopBeats() {
+        link.loopBeats = Double(bars * 4)
+        link.sourceBPM = bpm
+    }
+
+    func pushTempoToLink() { if linkOn { link.setTempo(targetBPM) } }
+
+    // MARK: - Export & Bibliothek
+
+    var exportFileName: String {
+        Exporter.fileName(bpm: effectiveBPM, key: effectiveKeyName, bars: bars,
+                          source: sourceName + (stem == .full ? "" : "_" + stem.title.capitalized))
+    }
+
+    /// Endgültiger Loop: Slicer + Sampler + FX + Warp/Key-Lock.
+    func renderFinal() throws -> AudioClip {
+        guard let l = loop else { throw Exporter.ExportError.empty }
+        var out = OfflineRenderer.process(loop: l, player: player)
+        let rate = warpOn && bpm > 0 ? targetBPM / bpm : 1
+        let cents = keyLockOn ? Double(keyShift * 100) : 0
+        if abs(rate - 1) > 1e-6 || cents != 0 {
+            let target = Int((Double(l.count) / rate).rounded())
+            out = try OfflineRenderer.warp(out, rate: rate, cents: cents, targetLength: target)
+        }
+        return out
+    }
+
     func prepareExport() -> URL? {
-        if let u = exportURL, FileManager.default.fileExists(atPath: u.path) { return u }
-        guard let l = loop else { return nil }
         let url = Exporter.dragFolder.appendingPathComponent(exportFileName)
         do {
-            try Exporter.writeWAV(l, to: url)
-            exportURL = url
+            try Exporter.writeWAV(try renderFinal(), to: url)
             return url
         } catch {
             status = "Export fehlgeschlagen: \(error.localizedDescription)"
@@ -326,6 +665,48 @@ final class Session: ObservableObject {
             } catch {
                 status = "Speichern fehlgeschlagen: \(error.localizedDescription)"
             }
+        }
+    }
+
+    func saveToLibrary() {
+        do {
+            let c = try renderFinal()
+            let name = (exportFileName as NSString).deletingPathExtension
+            try library.add(c, name: name, source: sourceName, bpm: effectiveBPM, key: effectiveKeyName,
+                            bars: bars, stem: stem.title)
+            status = "In der Bibliothek gemerkt: \(name)"
+        } catch {
+            status = "Merken fehlgeschlagen: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - MIDI
+
+    private func handleMIDI(_ t: MIDITarget, _ v: Double) {
+        let pressed = v >= 0.5
+        switch t {
+        case .grab: if pressed { grab() }
+        case .play: if pressed { togglePlay() }
+        case .randomize: if pressed { randomizeLoop() }
+        case .clear: if pressed { clearLoop() }
+        case .stutter4: stutter(pressed ? 4 : nil)
+        case .stutter8: stutter(pressed ? 8 : nil)
+        case .stutter16: stutter(pressed ? 16 : nil)
+        case .stutter32: stutter(pressed ? 32 : nil)
+        case .slicerDice: if pressed { randomizeSlicer() }
+        case .fxDice: if pressed { randomizeFX(nil) }
+        case .samplerToggle: if pressed { sampler.enabled.toggle() }
+        case .loopLeft: if pressed { moveLoop(byBars: -1) }
+        case .loopRight: if pressed { moveLoop(byBars: 1) }
+        case .filterCutoff: fx.filter_cutoff = Float(20 * pow(1000, v)); if fx.filter_mix < 0.01 { fx.filter_mix = 1 }
+        case .filterMix: fx.filter_mix = Float(v)
+        case .drive: fx.drive = Float(v)
+        case .chorusMix: fx.chorus_mix = Float(v)
+        case .phaserMix: fx.phaser_mix = Float(v)
+        case .delayMix: fx.delay_mix = Float(v)
+        case .reverbMix: fx.reverb_mix = Float(v)
+        case .samplerLevel: sampler.level = Float(v)
+        case .loopLevel: sampler.loopLevel = Float(v)
         }
     }
 }

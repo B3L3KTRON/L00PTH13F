@@ -10,7 +10,7 @@ struct L00PTH13FApp: App {
             ContentView()
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 980, height: 700)
+        .defaultSize(width: 1100, height: 920)
     }
 }
 

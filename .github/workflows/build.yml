@@ -59,5 +59,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: DSP-Kern testen
         run: |
-          gcc -O2 -std=c99 -Wall -Wextra -ISources/TLCore/include Tests/c/test_core.c Sources/TLCore/tl_core.c -lm -o test_core
-          ./test_core
+          C="Sources/TLCore/tl_core.c Sources/TLCore/tl_engine.c Sources/TLCore/tl_extra.c"
+          for t in core engine extra; do
+            gcc -O2 -std=c99 -Wall -Wextra -ISources/TLCore/include Tests/c/test_$t.c $C -lm -o test_$t
+            ./test_$t
+          done

@@ -9,8 +9,11 @@ cd "$(dirname "$0")/.."
 APP=build/L00PTH13F.app
 echo "▸ C-Kern testen"
 mkdir -p build
-clang -O2 -std=gnu99 -Wall -ISources/TLCore/include Tests/c/test_core.c Sources/TLCore/tl_core.c -lm -o build/test_core
-./build/test_core
+C="Sources/TLCore/tl_core.c Sources/TLCore/tl_engine.c Sources/TLCore/tl_extra.c"
+for t in core engine extra; do
+  clang -O2 -std=gnu99 -Wall -ISources/TLCore/include Tests/c/test_$t.c $C -lm -o build/test_$t
+  ./build/test_$t
+done
 
 # --universal: Apple Silicon + Intel (braucht Xcode, z. B. auf dem CI-Runner)
 ARCHS=(--arch "$(uname -m)")

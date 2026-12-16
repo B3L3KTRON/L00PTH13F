@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - 3D-Slab-Button: echte Körper mit Seitenfläche, drückt sich beim Klicken ein
@@ -157,5 +158,116 @@ struct Logo: View {
             Text("TH13F").foregroundStyle(main)
         }
         .font(Theme.mono(24, .heavy))
+    }
+}
+
+// MARK: - 3D-Drehregler: Zylinder mit Seitenwand, Wertebogen und Zeiger
+
+struct Knob: View {
+    @Binding var value: Double          // 0…1
+    var label: String
+    var color: Color = Theme.yellow
+    var display: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }
+    var size: CGFloat = 40
+    @State private var start: Double?
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                Circle().fill(Color.black).offset(y: 3)                         // Seitenwand
+                Circle().fill(RadialGradient(colors: [Theme.panelHi.opacity(1), Color(hex: 0x0C0C0E)],
+                                             center: .init(x: 0.35, y: 0.3), startRadius: 1, endRadius: size * 0.7))
+                Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                Circle().trim(from: 0, to: 0.75)
+                    .stroke(Theme.line, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(135)).padding(-5)
+                Circle().trim(from: 0, to: 0.75 * value)
+                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(135)).padding(-5)
+                    .shadow(color: color.opacity(value > 0.01 ? 0.6 : 0), radius: 4)
+                Capsule().fill(color).frame(width: 2.5, height: size * 0.32)
+                    .offset(y: -size * 0.22)
+                    .rotationEffect(.degrees(-135 + 270 * value))
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    if start == nil { start = value }
+                    let fine = NSEvent.modifierFlags.contains(.shift) ? 0.25 : 1
+                    value = min(1, max(0, start! - Double(g.translation.height) / 160 * fine + Double(g.translation.width) / 400 * fine))
+                }
+                .onEnded { _ in start = nil })
+            .padding(.top, 5)
+            Text(label).font(Theme.mono(9, .bold)).foregroundStyle(Theme.dim)
+            Text(display(value)).font(Theme.mono(9)).foregroundStyle(Theme.text)
+        }
+        .frame(minWidth: 52)
+    }
+}
+
+/// Kleiner Umschalter (z. B. RAMP, WARP)
+struct ToggleChip: View {
+    let label: String
+    @Binding var isOn: Bool
+    var color: Color = Theme.yellow
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Text(label)
+                .font(Theme.mono(11, .bold))
+                .foregroundStyle(isOn ? Color.black : Theme.text)
+                .padding(.horizontal, 8).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 5).fill(isOn ? color : Theme.panelHi))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isOn ? color : Theme.line))
+                .shadow(color: isOn ? color.opacity(0.5) : .clear, radius: 6)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Taste, die gedrückt gehalten wird (Stutter)
+struct HoldButton: View {
+    let label: String
+    var active: Bool
+    let onPress: () -> Void
+    let onRelease: () -> Void
+    @State private var down = false
+    var body: some View {
+        Text(label)
+            .font(Theme.mono(12, .heavy))
+            .foregroundStyle(active ? Color.black : Theme.text)
+            .frame(width: 46, height: 36)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(Color.black).offset(y: down ? 1 : 4)
+                    RoundedRectangle(cornerRadius: 6).fill(active ? Theme.lilac : Theme.panelHi)
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(active ? Theme.lilac : Theme.line)
+                })
+            .offset(y: down ? 3 : 0)
+            .shadow(color: active ? Theme.lilac.opacity(0.7) : .clear, radius: 10)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !down { down = true; onPress() } }
+                .onEnded { _ in down = false; onRelease() })
+            .padding(.bottom, 4)
+    }
+}
+
+/// Würfel-Knopf
+struct DiceButton: View {
+    var label: String = ""
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "dice.fill")
+                if !label.isEmpty { Text(label).font(Theme.mono(11, .bold)) }
+            }
+            .foregroundStyle(Color.black)
+            .padding(.horizontal, 8).frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Theme.yellow))
+            .shadow(color: Theme.neon.opacity(0.5), radius: 5)
+        }
+        .buttonStyle(.plain)
     }
 }

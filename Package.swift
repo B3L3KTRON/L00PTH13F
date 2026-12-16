@@ -5,16 +5,34 @@ let package = Package(
     name: "L00PTH13F",
     platforms: [.macOS(.v14)],
     targets: [
-        // DSP-Kern in C: Tempo, Beat-Raster, Downbeat, Tonart, Loop-Schnitt
+        // DSP-Kern in C: Analyse, Loop-Schnitt, Echtzeit-Engine (Slicer/Stutter/Sampler/FX),
+        // MIDI-Export, Stem-Trennung
         .target(
             name: "TLCore",
             path: "Sources/TLCore"
         ),
-        // Die Mac-App (SwiftUI + ScreenCaptureKit + AVAudioEngine)
+        // Ableton Link 4.1.1 (GPLv2+) mit schmaler C-Schnittstelle
+        .target(
+            name: "LinkC",
+            path: "Sources/LinkC",
+            exclude: ["vendor/link/LICENSE.md", "vendor/asio/LICENSE_1_0.txt", "vendor/README.md"],
+            cxxSettings: [
+                .headerSearchPath("vendor/link/include"),
+                .headerSearchPath("vendor/asio/include"),
+                .headerSearchPath("vendor/abl_link"),
+                .define("LINK_PLATFORM_MACOSX", to: "1"),
+                .define("LINK_PLATFORM_UNIX", to: "1"),
+                .define("ASIO_STANDALONE", to: "1"),
+                .define("ASIO_NO_TYPEID", to: "1"),
+                .define("ASIO_VERSION_NAMESPACE", to: "link_asio_1_38_2"),
+            ]
+        ),
+        // Die Mac-App (SwiftUI + ScreenCaptureKit + AVAudioEngine + CoreMIDI)
         .executableTarget(
             name: "L00PTH13F",
-            dependencies: ["TLCore"],
+            dependencies: ["TLCore", "LinkC"],
             path: "Sources/L00PTH13F"
         ),
-    ]
+    ],
+    cxxLanguageStandard: .cxx17
 )
