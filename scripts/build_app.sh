@@ -41,6 +41,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/L00PTH13F"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/" || true
+[ -d Resources/Fonts ] && cp -R Resources/Fonts "$APP/Contents/Resources/Fonts" || true
 
 echo "▸ Ad-hoc signieren"
 codesign --force --deep --sign - "$APP"

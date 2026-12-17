@@ -7,12 +7,21 @@ struct ContentView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
+            HazardStripes()
             header
-            if s.needsPermission { permissionBanner }
+                .padding(.horizontal, 24).padding(.vertical, 14)
+            HLine()
+            if s.needsPermission {
+                permissionBanner.padding(.horizontal, 24).padding(.top, 12)
+            }
             RetroPanel(s: s, meters: s.meters)
+                .padding(.horizontal, 24).padding(.vertical, 16)
+            HLine()
             WaveformDeck(s: s)
+                .padding(.horizontal, 24).padding(.top, 18)
             TransportRow(s: s)
+                .padding(.horizontal, 24).padding(.vertical, 16)
             TabBar(s: s)
             Group {
                 switch s.tab {
@@ -25,12 +34,16 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 210, alignment: .top)
-            footer
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            Spacer(minLength: 0)
+            HLine()
+            footer.padding(.horizontal, 24).padding(.vertical, 10)
+            HazardStripes()
         }
-        .padding(18)
-        .frame(minWidth: 1040, minHeight: 860)
+        .frame(minWidth: 1180, minHeight: 900)
         .background(Theme.bg)
         .preferredColorScheme(.dark)
+        .tint(Theme.yellow)
         .task { await s.refreshApps() }
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first else { return false }
@@ -54,17 +67,20 @@ struct ContentView: View {
     // MARK: Kopfzeile
 
     private var header: some View {
-        HStack(spacing: 14) {
-            Logo()
-            Text("sample anything you hear")
-                .font(Theme.mono(11))
-                .foregroundStyle(Theme.dim)
+        HStack(spacing: 12) {
+            Logo(size: 20)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("CAPTURE UNIT · SN 0413-F")
+                Text("SAMPLE ANYTHING YOU HEAR")
+            }
+            .font(Theme.mono(10)).tracking(2).foregroundStyle(Theme.dim)
+            .padding(.leading, 8)
             Spacer()
             LinkBadge(s: s)
             sourceMenu
-            MeterView(meters: s.meters)
-            NewSessionButton(s: s)
+            MeterView(meters: s.meters).padding(.horizontal, 6)
             ActiveSwitch(isOn: Binding(get: { s.isCapturing }, set: { s.setActive($0) }))
+            NewSessionButton(s: s)
         }
     }
 
@@ -78,43 +94,42 @@ struct ContentView: View {
             Divider()
             Button("Liste aktualisieren") { Task { await s.refreshApps() } }
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "waveform.circle.fill").foregroundStyle(Theme.yellow)
-                Text(s.currentSourceName).font(Theme.mono(12, .semibold)).foregroundStyle(Theme.text)
+            HStack(spacing: 8) {
+                Text("QUELLE").font(Theme.mono(11, .bold)).tracking(1.5).foregroundStyle(Theme.dim)
+                Text(s.currentSourceName.uppercased()).font(Theme.mono(11, .bold)).tracking(1).foregroundStyle(Theme.text)
+                    .lineLimit(1)
             }
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
         .fixedSize()
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Theme.panelHi))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line))
+        .padding(.horizontal, 12).frame(height: 32)
+        .overlay(Rectangle().strokeBorder(Theme.line))
     }
 
     private var permissionBanner: some View {
         HStack {
-            Image(systemName: "lock.fill").foregroundStyle(.black)
+            Rectangle().fill(Color.black).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text("L00P//TH13F braucht die Erlaubnis für Bildschirm- & Systemaudioaufnahme, um den Ton anderer Apps abzugreifen.")
-                    .font(Theme.mono(11, .semibold)).foregroundStyle(.black)
+                    .font(Theme.mono(11, .bold)).foregroundStyle(.black)
                 Text("Schalter für L00PTH13F einschalten (alte Einträge mit „−“ entfernen) – danach muss die App neu starten.")
                     .font(Theme.mono(10)).foregroundStyle(.black.opacity(0.7))
             }
             Spacer()
-            Button { s.openPrivacySettings() } label: {
-                Text("EINSTELLUNGEN").font(Theme.mono(11, .heavy)).foregroundStyle(Theme.yellow)
-                    .padding(.horizontal, 10).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black))
-            }
-            .buttonStyle(.plain)
-            Button { relaunch() } label: {
-                Text("NEU STARTEN").font(Theme.mono(11, .heavy)).foregroundStyle(Theme.yellow)
-                    .padding(.horizontal, 10).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black))
-            }
-            .buttonStyle(.plain)
+            Button { s.openPrivacySettings() } label: { bannerButton("EINSTELLUNGEN") }
+                .buttonStyle(.plain)
+            Button { relaunch() } label: { bannerButton("NEU STARTEN") }
+                .buttonStyle(.plain)
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.yellow))
+        .padding(12)
+        .background(Rectangle().fill(Theme.yellow))
+    }
+
+    private func bannerButton(_ t: String) -> some View {
+        Text(t).font(Theme.mono(11, .heavy)).tracking(1.5).foregroundStyle(Theme.yellow)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(Rectangle().fill(Color.black))
     }
 
     /// App neu starten (macOS übernimmt die Aufnahme-Erlaubnis erst nach einem Neustart).
@@ -128,13 +143,12 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        HStack {
-            Circle().fill(s.isCapturing ? Theme.neon : Theme.dim).frame(width: 6, height: 6)
-                .shadow(color: s.isCapturing ? Theme.neon : .clear, radius: 4)
-            Text(s.status).font(Theme.mono(11)).foregroundStyle(Theme.dim).lineLimit(2)
+        HStack(spacing: 10) {
+            Rectangle().fill(s.isCapturing ? Theme.red : Theme.dim).frame(width: 7, height: 7)
+            Text(s.status.uppercased()).font(Theme.mono(10)).tracking(1.2).foregroundStyle(Theme.dim).lineLimit(1)
             Spacer()
-            Text("SPACE play · R würfeln · G grab · 1–4 halten = Stutter · ←→ Takt · ⌘S merken · ⌘Z zurück · ⇧⌘N neu")
-                .font(Theme.mono(10)).foregroundStyle(Theme.line)
+            Text("SPACE PLAY · R WÜRFELN · G GRAB · 1–4 STUTTER · ←→ TAKT · ⌘S MERKEN · ⌘Z ZURÜCK · ⇧⌘N NEU")
+                .font(Theme.mono(9)).tracking(1).foregroundStyle(Theme.dim.opacity(0.8)).lineLimit(1)
         }
     }
 
@@ -155,6 +169,11 @@ struct ContentView: View {
     }
 }
 
+/// 1-px-Trennlinie über die ganze Breite
+struct HLine: View {
+    var body: some View { Rectangle().fill(Theme.line).frame(height: 1) }
+}
+
 // MARK: - Retro-Buffer
 
 struct RetroPanel: View {
@@ -162,51 +181,52 @@ struct RetroPanel: View {
     @ObservedObject var meters: Meters
 
     var body: some View {
-        Panel(title: "Retro-Buffer · hört immer mit") {
-            HStack(spacing: 12) {
-                RecordCounter(meters: meters, grabSeconds: s.grabSeconds, capturing: s.isCapturing)
-                VStack(alignment: .leading, spacing: 6) {
-                    GeometryReader { g in
-                        let cap = s.retro.capacitySeconds
-                        let fillW = g.size.width * CGFloat(meters.bufferSeconds / cap)
-                        let grabW = g.size.width * CGFloat(min(s.grabSeconds, meters.bufferSeconds) / cap)
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4).fill(Theme.bg)
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Theme.yellow.opacity(s.isCapturing ? 1 : 0.4))
-                                .frame(width: fillW)
-                            RoundedRectangle(cornerRadius: 4)
-                                .strokeBorder(Theme.mint, lineWidth: 2)
-                                .frame(width: max(0, grabW))
-                                .offset(x: max(0, fillW - grabW))
-                        }
+        HStack(alignment: .center, spacing: 22) {
+            RecordCounter(meters: meters, grabSeconds: s.grabSeconds, capturing: s.isCapturing)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    FieldLabel(title: "Retro-Buffer · hört immer mit")
+                    Spacer()
+                    Text("\(fmt2(meters.bufferSeconds)) / \(fmt2(s.retro.capacitySeconds))")
+                        .font(Theme.mono(10)).tracking(2).foregroundStyle(Theme.dim)
+                }
+                GeometryReader { g in
+                    let cap = s.retro.capacitySeconds
+                    let fillW = g.size.width * CGFloat(meters.bufferSeconds / cap)
+                    let grabW = g.size.width * CGFloat(min(s.grabSeconds, meters.bufferSeconds) / cap)
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x141414))
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Theme.yellow.opacity(s.isCapturing ? 1 : 0.4))
+                            .frame(width: fillW)
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Theme.mint, lineWidth: 2)
+                            .frame(width: max(0, grabW))
+                            .offset(x: max(0, fillW - grabW))
                     }
-                    .frame(height: 16)
-                    Text("\(fmt(meters.bufferSeconds)) / \(fmt(s.retro.capacitySeconds)) im Puffer · grün = wird geholt")
-                        .font(Theme.mono(10)).foregroundStyle(Theme.dim)
                 }
-                Picker("", selection: $s.grabSeconds) {
-                    Text("15 s").tag(15.0)
-                    Text("30 s").tag(30.0)
-                    Text("60 s").tag(60.0)
-                    Text("2 min").tag(120.0)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 220)
-                Button { s.grab() } label: { Label("GRAB", systemImage: "arrow.uturn.backward.circle.fill") }
-                    .buttonStyle(SlabButtonStyle(face: Theme.yellow, side: Theme.yellowDeep, glow: s.isCapturing))
-                    .frame(width: 120)
-                    .disabled(meters.bufferSeconds < 4)
-                Button { s.clearBuffer() } label: { Image(systemName: "trash") }
-                    .buttonStyle(SlabButtonStyle(face: Theme.panelHi, side: .black, textColor: Theme.text))
-                    .frame(width: 46)
-                    .help("Retro-Buffer leeren – Zähler und Puffer beginnen bei 0:00")
-                Button { openFile() } label: { Image(systemName: "folder") }
-                    .buttonStyle(SlabButtonStyle(face: Theme.panelHi, side: .black, textColor: Theme.text))
-                    .frame(width: 46)
-                    .help("Audiodatei laden (oder einfach ins Fenster ziehen)")
+                .frame(height: 16)
+                Text("\(fmt(meters.bufferSeconds)) / \(fmt(s.retro.capacitySeconds)) im Puffer · grün = wird geholt")
+                    .font(Theme.mono(10)).foregroundStyle(Theme.dim)
+            }
+            SegmentRow(items: [(15.0, "15S"), (30.0, "30S"), (60.0, "60S"), (120.0, "2M")],
+                       selected: s.grabSeconds, height: 44, width: 50) { s.grabSeconds = $0 }
+            Button { s.grab() } label: {
+                HStack(spacing: 10) { Text("GRAB"); Image(systemName: "arrow.counterclockwise") }
+            }
+            .buttonStyle(SlabButtonStyle(face: Theme.yellow, height: 52))
+            .frame(width: 156)
+            .disabled(meters.bufferSeconds < 4)
+            VStack(spacing: 6) {
+                IconSquare(system: "trash", help: "Retro-Buffer leeren – Zähler und Puffer beginnen bei 0:00") { s.clearBuffer() }
+                IconSquare(system: "folder", help: "Audiodatei laden (oder einfach ins Fenster ziehen)") { openFile() }
             }
         }
+    }
+
+    private func fmt2(_ sec: Double) -> String {
+        let t = Int(sec.rounded())
+        return String(format: "%02d:%02d", t / 60, t % 60)
     }
 
     private func openFile() {
@@ -217,8 +237,27 @@ struct RetroPanel: View {
     }
 }
 
+/// Kleine quadratische Rahmen-Taste mit Symbol
+struct IconSquare: View {
+    let system: String
+    var help: String = ""
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: system)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.text.opacity(0.75))
+                .frame(width: 26, height: 23)
+                .overlay(Rectangle().strokeBorder(Theme.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
 /// Große Sekundenanzeige: wie lange schon aufgenommen wird (seit ACTIVE bzw. seit dem
-/// Leeren) – mit Ring, der sich bis zur gewählten Grab-Länge füllt.
+/// Leeren) – mit Restzeit bis zur gewählten Grab-Länge.
 struct RecordCounter: View {
     @ObservedObject var meters: Meters
     let grabSeconds: Double
@@ -227,34 +266,24 @@ struct RecordCounter: View {
     var body: some View {
         let sec = meters.recordedSeconds
         let full = sec >= grabSeconds
-        let frac = min(1, sec / max(1, grabSeconds))
-        HStack(spacing: 10) {
-            ZStack {
-                Circle().stroke(Theme.line, lineWidth: 4)
-                Circle().trim(from: 0, to: frac)
-                    .stroke(full ? Theme.mint : Theme.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Circle().fill(capturing ? Theme.red : Theme.line).frame(width: 10, height: 10)
-                    .shadow(color: capturing ? Theme.red : .clear, radius: 5)
-            }
-            .frame(width: 36, height: 36)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(fmtTenths(sec))
-                    .font(Theme.mono(26, .heavy))
-                    .foregroundStyle(capturing ? Theme.text : Theme.dim)
-                    .monospacedDigit()
-                Text(full ? "\(Int(grabSeconds)) S BEREIT ✓" : (capturing ? "REC · bis \(Int(grabSeconds)) s" : "AUFNAHME AUS"))
-                    .font(Theme.mono(9, .heavy))
-                    .foregroundStyle(full ? Theme.mint : Theme.dim)
-            }
-            .frame(width: 128, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            FieldLabel(index: "01", title: capturing ? "Rec seit Active" : "Aufnahme aus")
+            Text(fmtTenths(sec))
+                .font(Theme.mono(40, .heavy))
+                .foregroundStyle(capturing ? Theme.yellow : Theme.dim)
+                .monospacedDigit()
+            Text(full ? "\(Int(grabSeconds)) S BEREIT ✓"
+                      : String(format: "ZIEL %d S · NOCH %.1f S", Int(grabSeconds), max(0, grabSeconds - sec)))
+                .font(Theme.mono(10, full ? .bold : .regular)).tracking(2)
+                .foregroundStyle(full ? Theme.mint : Theme.dim)
         }
+        .frame(width: 236, alignment: .leading)
     }
 
     private func fmtTenths(_ s: Double) -> String {
         let t = max(0, s)
         let m = Int(t) / 60, sec = Int(t) % 60, d = Int((t * 10).truncatingRemainder(dividingBy: 10))
-        return String(format: "%d:%02d.%d", m, sec, d)
+        return String(format: "%02d:%02d.%d", m, sec, d)
     }
 }
 
@@ -269,15 +298,15 @@ struct NewSessionButton: View {
     @State private var ask = false
     var body: some View {
         Button { ask = true } label: {
-            Label("NEU", systemImage: "arrow.counterclockwise.circle.fill")
-                .font(Theme.mono(11, .heavy))
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 10).frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.panelHi))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
+            Text("NEU")
+                .font(Theme.mono(12, .heavy)).tracking(2)
+                .foregroundStyle(Theme.yellow)
+                .padding(.horizontal, 14).frame(height: 32)
+                .overlay(Rectangle().strokeBorder(Theme.yellow, lineWidth: 1.5))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Session komplett neu starten")
+        .help("Session komplett neu starten (⇧⌘N)")
         .confirmationDialog("Session komplett neu starten?", isPresented: $ask) {
             Button("Neu starten", role: .destructive) { s.resetSession() }
             Button("Abbrechen", role: .cancel) {}
@@ -292,54 +321,59 @@ func fmt(_ sec: Double) -> String {
     return String(format: "%d:%02d", t / 60, t % 60)
 }
 
-// MARK: - Wellenform als 3D-Deck
+// MARK: - Wellenform-Feld mit Schnittmarken
 
 struct WaveformDeck: View {
     @ObservedObject var s: Session
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12).fill(Color.black).offset(y: 8)
-            RoundedRectangle(cornerRadius: 12).fill(Theme.yellowDeep.opacity(0.25)).offset(y: 6)
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: [Color(hex: 0x17171A), Color(hex: 0x0E0E10)], startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line)
-            WaveformView(s: s).padding(10)
-            VStack {
-                HStack {
-                    Spacer()
-                    StemPicker(s: s)
-                }
+        ZStack(alignment: .top) {
+            Rectangle().fill(Theme.bg)
+            Rectangle().strokeBorder(Theme.line, lineWidth: 1)
+            CropMarks().padding(-4)
+            WaveformView(s: s)
+                .padding(.horizontal, 16).padding(.top, 40).padding(.bottom, 8)
+            HStack {
+                FieldLabel(index: "02", title: signalLabel)
                 Spacer()
+                StemPicker(s: s)
             }
-            .padding(12)
+            .padding(.horizontal, 16).padding(.top, 12)
             if s.isAnalyzing {
-                ProgressView().controlSize(.small).tint(Theme.yellow)
+                ProgressView().controlSize(.small).tint(Theme.yellow).frame(maxHeight: .infinity)
             }
         }
-        .frame(height: 200)
-        .padding(.bottom, 8)
+        .frame(height: 250)
+    }
+
+    private var signalLabel: String {
+        guard let c = s.clip else { return "Signal · leer" }
+        return String(format: "Signal · %.1f S · %d kHz", Double(c.count) / c.sampleRate, Int(c.sampleRate / 1000))
     }
 }
 
 struct StemPicker: View {
     @ObservedObject var s: Session
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(Session.Stem.allCases) { st in
-                Button { s.stem = st } label: {
-                    Text(st.title)
-                        .font(Theme.mono(9, .heavy))
-                        .foregroundStyle(s.stem == st ? Color.black : Theme.text)
-                        .padding(.horizontal, 6).frame(height: 18)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(s.stem == st ? Theme.mint : Theme.panelHi.opacity(0.9)))
-                }
-                .buttonStyle(.plain)
-                .disabled(s.clip == nil)
-            }
+        HStack(spacing: 8) {
             if let p = s.stemProgress {
-                ProgressView(value: p).frame(width: 60).tint(Theme.mint)
+                ProgressView(value: p).frame(width: 60).tint(Theme.yellow)
             }
+            HStack(spacing: 0) {
+                ForEach(Session.Stem.allCases) { st in
+                    Button { s.stem = st } label: {
+                        Text(st.title)
+                            .font(Theme.mono(9, .heavy)).tracking(0.5)
+                            .foregroundStyle(s.stem == st ? Color.black : Theme.text.opacity(0.75))
+                            .padding(.horizontal, 9).frame(height: 22)
+                            .background(Rectangle().fill(s.stem == st ? Theme.yellow : Theme.bg))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(s.clip == nil)
+                }
+            }
+            .overlay(Rectangle().strokeBorder(Theme.line))
             AIStemBadge(s: s, model: s.demucs)
         }
         .help("Drums, Bass, Vocals, Other – der Loop wird aus dem gewählten Stem geschnitten")
@@ -357,9 +391,9 @@ struct AIStemBadge: View {
                 Text(s.aiStems ? "KI" : "LIGHT")
                     .font(Theme.mono(9, .heavy))
                     .foregroundStyle(s.aiStems && model.isReady ? Color.black : Theme.text)
-                    .padding(.horizontal, 6).frame(height: 18)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(s.aiStems && model.isReady ? Theme.neon : Theme.panelHi.opacity(0.9)))
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(s.aiStems ? Theme.neon : Theme.line))
+                    .padding(.horizontal, 6).frame(height: 22)
+                    .background(Rectangle().fill(s.aiStems && model.isReady ? Theme.neon : Theme.panelHi.opacity(0.9)))
+                    .overlay(Rectangle().strokeBorder(s.aiStems ? Theme.neon : Theme.line))
             }
             .buttonStyle(.plain)
             .help(s.aiStems ? "KI-Stems (HTDemucs v4, lokal) – klicken für Stems light (DSP, sofort)" : "Stems light (DSP) – klicken für KI-Stems")
@@ -369,8 +403,8 @@ struct AIStemBadge: View {
                     Button { model.download() } label: {
                         Label("KI-MODELL LADEN · \(DemucsModel.approxMB) MB", systemImage: "arrow.down.circle.fill")
                             .font(Theme.mono(9, .heavy)).foregroundStyle(Color.black)
-                            .padding(.horizontal, 6).frame(height: 18)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.yellow))
+                            .padding(.horizontal, 6).frame(height: 22)
+                            .background(Rectangle().fill(Theme.yellow))
                     }
                     .buttonStyle(.plain)
                 case .downloading(let p):
@@ -382,8 +416,8 @@ struct AIStemBadge: View {
                     Button { model.download() } label: {
                         Label("NOCHMAL", systemImage: "exclamationmark.triangle.fill")
                             .font(Theme.mono(9, .heavy)).foregroundStyle(.white)
-                            .padding(.horizontal, 6).frame(height: 18)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.red))
+                            .padding(.horizontal, 6).frame(height: 22)
+                            .background(Rectangle().fill(Theme.red))
                     }
                     .buttonStyle(.plain)
                     .help(msg)
@@ -401,36 +435,42 @@ struct TransportRow: View {
     @ObservedObject var s: Session
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Button { s.togglePlay() } label: {
-                Label(s.isPlaying ? "STOP" : "PLAY", systemImage: s.isPlaying ? "stop.fill" : "play.fill")
+                HStack(spacing: 10) {
+                    Image(systemName: s.isPlaying ? "stop.fill" : "play.fill")
+                    Text(s.isPlaying ? "STOP" : "PLAY")
+                }
             }
-            .buttonStyle(SlabButtonStyle(face: Theme.mint, side: Theme.mintDeep, glow: s.isPlaying))
-            .frame(width: 120)
+            .buttonStyle(SlabButtonStyle(face: s.isPlaying ? Theme.yellow : Theme.text, height: 48))
+            .frame(width: 140)
             .disabled(s.loop == nil)
-            Button { s.randomizeLoop() } label: { Label("RANDOMIZE LOOP", systemImage: "dice.fill") }
-                .buttonStyle(SlabButtonStyle(face: Theme.yellow, side: Theme.yellowDeep, glow: true))
-                .frame(width: 190)
-                .disabled(s.analysis == nil)
-            Spacer(minLength: 8)
-            Text("STUTTER").font(Theme.mono(10, .bold)).foregroundStyle(Theme.dim)
-            ForEach([(4, "1/4"), (8, "1/8"), (16, "1/16"), (32, "1/32")], id: \.0) { d, t in
-                HoldButton(label: t, active: s.stutterDiv == d, onPress: { s.stutter(d) }, onRelease: { s.stutter(nil) })
+            Button { s.randomizeLoop() } label: {
+                HStack(spacing: 10) { Image(systemName: "dice"); Text("RANDOMIZE") }
             }
-            ToggleChip(label: "RAMP", isOn: $s.stutterRamp, color: Theme.lilac)
-            ToggleChip(label: "DROP", isOn: $s.stutterDrop, color: Theme.lilac)
+            .buttonStyle(SlabButtonStyle(face: Theme.yellow, height: 48, outline: true))
+            .frame(width: 178)
+            .disabled(s.analysis == nil)
             Spacer(minLength: 8)
-            Button { s.clearLoop() } label: { Label("CLEAR", systemImage: "xmark.circle.fill") }
-                .buttonStyle(SlabButtonStyle(face: Theme.red, side: Color(hex: 0x8A1F2B), textColor: .white))
-                .frame(width: 110)
-                .disabled(s.clip == nil)
-                .help("Loop und Clip verwerfen (⌘Z holt ihn zurück)")
+            Text("STUTTER").font(Theme.mono(10, .medium)).tracking(3).foregroundStyle(Theme.dim)
+            HStack(spacing: -1) {
+                ForEach([(4, "1/4"), (8, "1/8"), (16, "1/16"), (32, "1/32")], id: \.0) { d, t in
+                    HoldButton(label: t, active: s.stutterDiv == d, onPress: { s.stutter(d) }, onRelease: { s.stutter(nil) })
+                }
+            }
+            ToggleChip(label: "RAMP", isOn: $s.stutterRamp)
+            ToggleChip(label: "DROP", isOn: $s.stutterDrop)
+            Spacer(minLength: 8)
             if s.canUndoClear {
-                Button { s.undoClear() } label: { Image(systemName: "arrow.uturn.backward") }
-                    .buttonStyle(SlabButtonStyle(face: Theme.panelHi, side: .black, textColor: Theme.text))
-                    .frame(width: 46)
-                    .help("Letzten Clip zurückholen")
+                IconSquare(system: "arrow.uturn.backward", help: "Letzten Clip zurückholen (⌘Z)") { s.undoClear() }
             }
+            Button { s.clearLoop() } label: {
+                HStack(spacing: 8) { Text("CLEAR"); Image(systemName: "xmark") }
+            }
+            .buttonStyle(SlabButtonStyle(face: Theme.red, height: 48, outline: true))
+            .frame(width: 130)
+            .disabled(s.clip == nil)
+            .help("Loop und Clip verwerfen (⌘Z holt ihn zurück)")
         }
     }
 }
@@ -440,21 +480,25 @@ struct TransportRow: View {
 struct TabBar: View {
     @ObservedObject var s: Session
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Session.Tab.allCases) { t in
-                Button { s.tab = t } label: {
-                    Text(t.rawValue)
-                        .font(Theme.mono(12, .heavy))
-                        .foregroundStyle(s.tab == t ? Color.black : Theme.dim)
-                        .padding(.horizontal, 14).frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(s.tab == t ? Theme.yellow : Theme.panel))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(s.tab == t ? Theme.yellow : Theme.line))
-                        .shadow(color: s.tab == t ? Theme.neon.opacity(0.4) : .clear, radius: 6)
+        VStack(spacing: 0) {
+            HLine()
+            HStack(spacing: 0) {
+                ForEach(Session.Tab.allCases) { t in
+                    Button { s.tab = t } label: {
+                        Text(t.rawValue)
+                            .font(Theme.mono(12, .bold)).tracking(3)
+                            .foregroundStyle(s.tab == t ? Color.black : Theme.dim)
+                            .padding(.horizontal, 22).frame(height: 44)
+                            .background(Rectangle().fill(s.tab == t ? Theme.yellow : Color.clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                Spacer()
+                ExportButtons(s: s)
             }
-            Spacer()
-            ExportButtons(s: s)
+            .padding(.horizontal, 24)
+            HLine()
         }
     }
 }
@@ -462,21 +506,25 @@ struct TabBar: View {
 struct ExportButtons: View {
     @ObservedObject var s: Session
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
+            Rectangle().fill(Theme.line).frame(width: 1, height: 44)
             Button { s.saveToLibrary() } label: {
-                Label("MERKEN", systemImage: "star.fill").font(Theme.mono(11, .bold))
-                    .foregroundStyle(Color.black)
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Theme.yellow))
+                HStack(spacing: 8) { Image(systemName: "star.fill"); Text("MERKEN") }
+                    .font(Theme.mono(11, .bold)).tracking(2)
+                    .foregroundStyle(Theme.yellow)
+                    .padding(.horizontal, 18).frame(height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(s.loop == nil)
             .help("Loop mit allen Effekten in der Bibliothek speichern (⌘S)")
             Button { s.saveAs() } label: {
-                Label("WAV ZIEHEN / SPEICHERN", systemImage: "arrow.down.to.line").font(Theme.mono(11, .bold))
+                HStack(spacing: 8) { Image(systemName: "arrow.down"); Text("WAV ZIEHEN") }
+                    .font(Theme.mono(11, .bold)).tracking(2)
                     .foregroundStyle(Color.black)
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xF2F2F2)))
+                    .padding(.horizontal, 18).frame(height: 44)
+                    .background(Rectangle().fill(Theme.text))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(s.loop == nil)
@@ -484,7 +532,7 @@ struct ExportButtons: View {
                 if let u = s.prepareExport() { return NSItemProvider(object: u as NSURL) }
                 return NSItemProvider()
             }
-            .help("Direkt in Ableton, Logic oder den Finder ziehen – mit Slicer, Sampler, FX, Warp und Key-Lock")
+            .help("Klicken = speichern · ziehen = direkt in Ableton, Logic oder den Finder – mit Slicer, Sampler, FX, Warp und Key-Lock")
         }
     }
 }
@@ -493,15 +541,17 @@ struct LinkBadge: View {
     @ObservedObject var s: Session
     var body: some View {
         Button { s.linkOn.toggle() } label: {
-            HStack(spacing: 6) {
-                Circle().fill(s.linkOn ? (s.linkPeers > 0 ? Theme.mint : Theme.yellow) : Theme.line).frame(width: 8, height: 8)
-                    .shadow(color: s.linkOn ? Theme.mint : .clear, radius: 4)
-                Text(s.linkOn ? "LINK · \(s.linkPeers)" : "LINK").font(Theme.mono(11, .bold))
+            HStack(spacing: 8) {
+                Text("LINK").font(Theme.mono(11, .bold)).tracking(2)
+                    .foregroundStyle(s.linkOn ? Theme.text : Theme.dim)
+                Rectangle().fill(s.linkOn ? (s.linkPeers > 0 ? Theme.mint : Theme.yellow) : Theme.line)
+                    .frame(width: 7, height: 7)
+                Text("\(s.linkOn ? s.linkPeers : 0)").font(Theme.mono(11, .bold))
                     .foregroundStyle(s.linkOn ? Theme.text : Theme.dim)
             }
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Theme.panelHi))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(s.linkOn ? Theme.mint : Theme.line))
+            .padding(.horizontal, 12).frame(height: 32)
+            .overlay(Rectangle().strokeBorder(s.linkOn ? Theme.yellow : Theme.line))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Ableton Link: Tempo und Takt mit Live & Co. teilen (Zahl = verbundene Apps)")

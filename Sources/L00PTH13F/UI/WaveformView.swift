@@ -98,6 +98,18 @@ struct WaveformCanvas: View, Equatable {
             }
             ctx.stroke(beats, with: .color(Color.white.opacity(0.05)), lineWidth: 0.5)
             ctx.stroke(bars, with: .color(Theme.yellow.opacity(0.22)), lineWidth: 1)
+
+            // Taktnummern unten (jeder 2. Takt, bei engem Raster seltener)
+            let barLen = beat * 4
+            let every = max(2, Int((28 / max(1, x(barLen))).rounded(.up)))
+            var b = 0
+            while fdb + Double(b) * barLen < n {
+                if b % every == 0 {
+                    ctx.draw(Text("\(b + 1)").font(Theme.mono(9)).foregroundColor(Theme.dim),
+                             at: CGPoint(x: x(fdb + Double(b) * barLen) + 3, y: h - 6), anchor: .leading)
+                }
+                b += 1
+            }
         }
 
         // Wellenform
@@ -120,7 +132,7 @@ struct WaveformCanvas: View, Equatable {
         var inner = ctx
         inner.clip(to: Path(loopRect))
         inner.fill(wave, with: .color(Theme.yellow))
-        ctx.stroke(Path(roundedRect: loopRect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 3),
+        ctx.stroke(Path(roundedRect: loopRect.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 2),
                    with: .color(Theme.yellow), lineWidth: 1.5)
         let tab = CGRect(x: lx, y: 0, width: min(lw, 74), height: 16)
         ctx.fill(Path(roundedRect: tab, cornerRadius: 3), with: .color(Theme.yellow))
@@ -141,7 +153,6 @@ struct PlayheadLayer: View {
             Rectangle()
                 .fill(Theme.mint)
                 .frame(width: 1.5, height: g.size.height)
-                .shadow(color: Theme.mint, radius: 4)
                 .offset(x: px)
         }
         .allowsHitTesting(false)

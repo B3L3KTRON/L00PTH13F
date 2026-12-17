@@ -5,12 +5,14 @@ import SwiftUI
 struct L00PTH13FApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    init() { Theme.registerFonts() }
+
     var body: some Scene {
         WindowGroup("L00P//TH13F") {
             ContentView()
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1100, height: 920)
+        .defaultSize(width: 1240, height: 900)
     }
 }
 

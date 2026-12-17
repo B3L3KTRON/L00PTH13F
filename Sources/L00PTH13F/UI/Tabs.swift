@@ -10,10 +10,10 @@ struct LoopTab: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Panel(title: "Tempo") {
+            Panel(title: "Tempo", index: "03") {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(s.analysis == nil ? "–" : String(format: "%.1f", s.bpm))
-                        .font(Theme.mono(32, .heavy)).foregroundStyle(Theme.text)
+                        .font(Theme.mono(34, .heavy)).foregroundStyle(Theme.text)
                     Text("BPM").font(Theme.mono(11, .bold)).foregroundStyle(Theme.dim)
                     Spacer()
                 }
@@ -28,17 +28,16 @@ struct LoopTab: View {
                 .disabled(s.analysis == nil)
                 Confidence(v: s.tempoConfidence)
             }
-            Panel(title: "Tonart") {
+            Panel(title: "Tonart", index: "04") {
                 Text(s.keyName)
-                    .font(Theme.mono(32, .heavy)).foregroundStyle(Theme.yellow)
-                    .shadow(color: Theme.neon.opacity(s.analysis == nil ? 0 : 0.45), radius: 10)
+                    .font(Theme.mono(34, .heavy)).foregroundStyle(Theme.yellow)
                 Text(s.analysis == nil ? "nach dem Grab" : "erkannt")
                     .font(Theme.mono(10)).foregroundStyle(Theme.dim)
                 Confidence(v: s.keyConfidence)
             }
-            Panel(title: "Loop") {
+            Panel(title: "Loop", index: "05") {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(s.bars)").font(Theme.mono(32, .heavy)).foregroundStyle(Theme.text)
+                    Text("\(s.bars)").font(Theme.mono(34, .heavy)).foregroundStyle(Theme.text)
                     Text(s.bars == 1 ? "TAKT" : "TAKTE").font(Theme.mono(11, .bold)).foregroundStyle(Theme.dim)
                     Spacer()
                     if s.loopLength > 0 {
@@ -53,8 +52,8 @@ struct LoopTab: View {
                                 .font(Theme.mono(12, .bold))
                                 .foregroundStyle(s.bars == b ? Color.black : Theme.text)
                                 .frame(width: 28, height: 24)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(s.bars == b ? Theme.yellow : Theme.panelHi))
-                                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.line))
+                                .background(Rectangle().fill(s.bars == b ? Theme.yellow : Theme.panelHi))
+                                .overlay(Rectangle().strokeBorder(Theme.line))
                         }
                         .buttonStyle(.plain)
                     }
@@ -78,8 +77,8 @@ struct Confidence: View {
             Text("SICHER").font(Theme.mono(9, .semibold)).foregroundStyle(Theme.dim)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.line)
-                    Capsule().fill(v > 0.5 ? Theme.mint : Theme.yellow).frame(width: g.size.width * CGFloat(v))
+                    Rectangle().fill(Theme.line)
+                    Rectangle().fill(v > 0.5 ? Theme.mint : Theme.yellow).frame(width: g.size.width * CGFloat(v))
                 }
             }
             .frame(height: 4)
@@ -91,18 +90,20 @@ struct WarpPanel: View {
     @ObservedObject var s: Session
 
     var body: some View {
-        Panel(title: "Warp · Key-Lock") {
+        let hi = s.warpOn || s.keyLockOn
+        let fg: Color = hi ? .black : Theme.dim
+        return Panel(title: "Warp · Key", index: "06", highlight: hi) {
             HStack(spacing: 8) {
-                ToggleChip(label: "WARP", isOn: $s.warpOn, color: Theme.mint)
-                ChipButton(label: "−") { s.targetBPM = max(40, (s.targetBPM - 1).rounded()); s.pushTempoToLink() }
+                ToggleChip(label: "WARP", isOn: $s.warpOn, color: Theme.bg, onText: Theme.yellow, offText: fg)
+                ChipButton(label: "−", fg: hi ? .black : Theme.text) { s.targetBPM = max(40, (s.targetBPM - 1).rounded()); s.pushTempoToLink() }
                 Text(String(format: "%.1f", s.targetBPM))
-                    .font(Theme.mono(20, .heavy)).foregroundStyle(s.warpOn ? Theme.mint : Theme.dim)
+                    .font(Theme.mono(20, .heavy)).foregroundStyle(s.warpOn ? Color.black : fg)
                     .frame(width: 74)
-                ChipButton(label: "+") { s.targetBPM = min(300, (s.targetBPM + 1).rounded()); s.pushTempoToLink() }
-                Text("BPM").font(Theme.mono(10, .bold)).foregroundStyle(Theme.dim)
+                ChipButton(label: "+", fg: hi ? .black : Theme.text) { s.targetBPM = min(300, (s.targetBPM + 1).rounded()); s.pushTempoToLink() }
+                Text("BPM").font(Theme.mono(10, .bold)).foregroundStyle(fg)
             }
             HStack(spacing: 8) {
-                ToggleChip(label: "KEY", isOn: $s.keyLockOn, color: Theme.mint)
+                ToggleChip(label: "KEY", isOn: $s.keyLockOn, color: Theme.bg, onText: Theme.yellow, offText: fg)
                 Menu {
                     ForEach([false, true], id: \.self) { minor in
                         Section(minor ? "Moll" : "Dur") {
@@ -113,16 +114,17 @@ struct WarpPanel: View {
                     }
                 } label: {
                     Text(KeyMath.name(root: s.targetKeyRoot, minor: s.targetKeyMinor))
-                        .font(Theme.mono(14, .heavy)).foregroundStyle(s.keyLockOn ? Theme.mint : Theme.dim)
+                        .font(Theme.mono(14, .heavy)).foregroundStyle(s.keyLockOn ? Color.black : fg)
                 }
                 .menuStyle(.borderlessButton).fixedSize()
                 if s.keyLockOn && s.analysis != nil {
-                    Text(String(format: "%+d HT", s.keyShift)).font(Theme.mono(11, .bold)).foregroundStyle(Theme.text)
+                    Text(String(format: "%+d HT", s.keyShift)).font(Theme.mono(11, .bold)).foregroundStyle(hi ? Color.black : Theme.text)
                 }
             }
             Text(s.linkOn ? "Tempo folgt Ableton Link" : "Tempo und Tonart des Projekts – unabhängig voneinander")
-                .font(Theme.mono(10)).foregroundStyle(Theme.dim)
+                .font(Theme.mono(10)).foregroundStyle(fg)
         }
+        .environment(\.colorScheme, hi ? .light : .dark)
     }
 }
 
@@ -157,8 +159,8 @@ struct SlicerTab: View {
                 .font(Theme.mono(10)).foregroundStyle(Theme.dim)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+        .background(Rectangle().fill(Theme.bg))
+        .overlay(Rectangle().strokeBorder(Theme.line))
     }
 }
 
@@ -187,8 +189,8 @@ struct SliceCell: View {
             // Gate als Balken
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.black.opacity(0.3))
-                    Capsule().fill(moved && !muted ? Color.black.opacity(0.6) : Theme.yellow.opacity(0.7))
+                    Rectangle().fill(Color.black.opacity(0.3))
+                    Rectangle().fill(moved && !muted ? Color.black.opacity(0.6) : Theme.yellow.opacity(0.7))
                         .frame(width: g.size.width * CGFloat(st.gate))
                 }
             }
@@ -198,11 +200,9 @@ struct SliceCell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 7).fill(Color.black).offset(y: 4)
-                RoundedRectangle(cornerRadius: 7).fill(muted ? Theme.panel : (moved ? Theme.yellow : Theme.panelHi))
-                RoundedRectangle(cornerRadius: 7).strokeBorder(active ? Theme.mint : Theme.line, lineWidth: active ? 2 : 1)
+                Rectangle().fill(muted ? Theme.panel : (moved ? Theme.yellow : Theme.panelHi))
+                Rectangle().strokeBorder(active ? Theme.mint : Theme.line, lineWidth: active ? 2 : 1)
             })
-        .shadow(color: active ? Theme.mint.opacity(0.8) : .clear, radius: 8)
         .contentShape(Rectangle())
         .onTapGesture {
             let m = NSEvent.modifierFlags
@@ -279,8 +279,8 @@ struct SamplerTab: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+        .background(Rectangle().fill(Theme.bg))
+        .overlay(Rectangle().strokeBorder(Theme.line))
     }
 }
 
@@ -298,12 +298,9 @@ struct PadView: View {
             .frame(width: 52, height: 40)
             .background(
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7).fill(Color.black).offset(y: down ? 1 : 4)
-                    RoundedRectangle(cornerRadius: 7).fill(sel ? Theme.yellow : Theme.panelHi)
-                    RoundedRectangle(cornerRadius: 7).strokeBorder(used && !sel ? Theme.yellow.opacity(0.6) : Theme.line)
+                    Rectangle().fill(sel ? Theme.yellow : Theme.panelHi)
+                    Rectangle().strokeBorder(used && !sel ? Theme.yellow.opacity(0.6) : Theme.line)
                 })
-            .offset(y: down ? 3 : 0)
-            .shadow(color: sel ? Theme.neon.opacity(0.5) : .clear, radius: 8)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in if !down { down = true; s.triggerPad(pad) } }
@@ -333,12 +330,10 @@ struct StepCell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 5).fill(Color.black).offset(y: 3)
-                RoundedRectangle(cornerRadius: 5)
+                Rectangle()
                     .fill(on ? Theme.yellow.opacity(0.55 + 0.45 * Double(s.sampler.vel[index])) : (beat ? Theme.panelHi : Theme.panel))
-                RoundedRectangle(cornerRadius: 5).strokeBorder(now ? Theme.mint : Theme.line, lineWidth: now ? 2 : 1)
+                Rectangle().strokeBorder(now ? Theme.mint : Theme.line, lineWidth: now ? 2 : 1)
             })
-        .shadow(color: now ? Theme.mint.opacity(0.8) : .clear, radius: 6)
         .contentShape(Rectangle())
         .onTapGesture { s.toggleStep(index) }
         .contextMenu {
@@ -362,7 +357,7 @@ struct MIDIExportButton: View {
             Label("MIDI ZIEHEN / SPEICHERN", systemImage: "pianokeys").font(Theme.mono(11, .bold))
                 .foregroundStyle(Color.black)
                 .padding(.horizontal, 10).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.lilac))
+                .background(Rectangle().fill(Theme.lilac))
         }
         .buttonStyle(.plain)
         .onDrag {
@@ -442,8 +437,8 @@ struct FXTab: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+        .background(Rectangle().fill(Theme.bg))
+        .overlay(Rectangle().strokeBorder(Theme.line))
     }
 
     /// Binding auf ein Float-Feld 0…1 der FX-Parameter
@@ -479,7 +474,6 @@ struct FXModule<Content: View>: View {
                         .foregroundStyle(on ? Color.black : Theme.dim)
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(on ? Theme.yellow : Theme.panelHi))
-                        .shadow(color: on ? Theme.neon.opacity(0.7) : .clear, radius: 5)
                 }
                 .buttonStyle(.plain)
                 Image(systemName: slot.icon).font(.system(size: 11)).foregroundStyle(on ? Theme.lilac : Theme.dim)
@@ -495,8 +489,8 @@ struct FXModule<Content: View>: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Theme.panelHi : Theme.bg))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Theme.lilac.opacity(0.6) : Theme.line))
+        .background(Rectangle().fill(on ? Theme.panelHi : Theme.bg))
+        .overlay(Rectangle().strokeBorder(on ? Theme.lilac.opacity(0.6) : Theme.line))
         .opacity(on ? 1 : 0.75)
     }
 }
@@ -513,7 +507,7 @@ struct LibraryTab: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.dim)
                 TextField("Suchen: Name, Quelle, BPM, Tonart, Tag …", text: $lib.query)
                     .textFieldStyle(.plain).font(Theme.mono(12))
-                    .padding(6).background(RoundedRectangle(cornerRadius: 6).fill(Theme.bg))
+                    .padding(6).background(Rectangle().fill(Theme.bg))
                 Text("\(lib.filtered.count) Loops").font(Theme.mono(11)).foregroundStyle(Theme.dim)
                 ChipButton(label: "ORDNER") { NSWorkspace.shared.open(lib.folder) }
             }
@@ -531,8 +525,8 @@ struct LibraryTab: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+        .background(Rectangle().fill(Theme.bg))
+        .overlay(Rectangle().strokeBorder(Theme.line))
     }
 }
 
@@ -549,7 +543,7 @@ struct LibraryRow: View {
                 Image(systemName: playing ? "stop.fill" : "play.fill")
                     .foregroundStyle(playing ? Color.black : Theme.mint)
                     .frame(width: 26, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(playing ? Theme.mint : Theme.panelHi))
+                    .background(Rectangle().fill(playing ? Theme.mint : Theme.panelHi))
             }
             .buttonStyle(.plain)
             Image(systemName: "line.3.horizontal").foregroundStyle(Theme.dim)
@@ -562,14 +556,14 @@ struct LibraryRow: View {
             Text(item.stem).font(Theme.mono(10, .bold)).foregroundStyle(Theme.mint).frame(width: 52)
             TextField("Tags", text: $tags, onCommit: { lib.setTags(item.id, tags) })
                 .textFieldStyle(.plain).font(Theme.mono(11)).frame(width: 140)
-                .padding(3).background(RoundedRectangle(cornerRadius: 4).fill(Theme.bg))
+                .padding(3).background(Rectangle().fill(Theme.bg))
             Button { s.importFile(lib.url(item)) } label: { Image(systemName: "square.and.arrow.down").foregroundStyle(Theme.text) }
                 .buttonStyle(.plain).help("In L00P//TH13F laden")
             Button { lib.remove(item.id) } label: { Image(systemName: "trash").foregroundStyle(Theme.red) }
                 .buttonStyle(.plain).help("In den Papierkorb")
         }
         .padding(.horizontal, 8).frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 6).fill(playing ? Theme.panelHi : Theme.bg))
+        .background(Rectangle().fill(playing ? Theme.panelHi : Theme.bg))
         .onAppear { tags = item.tags.joined(separator: ", ") }
         .onDrag { NSItemProvider(object: lib.url(item) as NSURL) }
     }
@@ -603,7 +597,7 @@ struct MIDITab: View {
                                 Text(midi.learning == t ? "…" : "LEARN").font(Theme.mono(10, .bold))
                                     .foregroundStyle(midi.learning == t ? Color.black : Theme.text)
                                     .padding(.horizontal, 6).frame(height: 20)
-                                    .background(RoundedRectangle(cornerRadius: 4).fill(midi.learning == t ? Theme.neon : Theme.panelHi))
+                                    .background(Rectangle().fill(midi.learning == t ? Theme.neon : Theme.panelHi))
                             }
                             .buttonStyle(.plain)
                             if midi.bindings[t] != nil {
@@ -612,14 +606,14 @@ struct MIDITab: View {
                             }
                         }
                         .padding(.horizontal, 6).frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(midi.learning == t ? Theme.panelHi : Theme.bg))
+                        .background(Rectangle().fill(midi.learning == t ? Theme.panelHi : Theme.bg))
                     }
                 }
             }
             .frame(maxHeight: 190)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+        .background(Rectangle().fill(Theme.bg))
+        .overlay(Rectangle().strokeBorder(Theme.line))
     }
 }
