@@ -10,7 +10,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             header
             if s.needsPermission { permissionBanner }
-            RetroPanel(s: s)
+            RetroPanel(s: s, meters: s.meters)
             WaveformDeck(s: s)
             TransportRow(s: s)
             TabBar(s: s)
@@ -62,7 +62,8 @@ struct ContentView: View {
             Spacer()
             LinkBadge(s: s)
             sourceMenu
-            LevelMeter(level: s.level)
+            MeterView(meters: s.meters)
+            NewSessionButton(s: s)
             ActiveSwitch(isOn: Binding(get: { s.isCapturing }, set: { s.setActive($0) }))
         }
     }
@@ -132,7 +133,7 @@ struct ContentView: View {
                 .shadow(color: s.isCapturing ? Theme.neon : .clear, radius: 4)
             Text(s.status).font(Theme.mono(11)).foregroundStyle(Theme.dim).lineLimit(2)
             Spacer()
-            Text("SPACE play · R würfeln · G grab · 1–4 halten = Stutter · ←→ Takt · ⌘S merken · ⌘Z zurück")
+            Text("SPACE play · R würfeln · G grab · 1–4 halten = Stutter · ←→ Takt · ⌘S merken · ⌘Z zurück · ⇧⌘N neu")
                 .font(Theme.mono(10)).foregroundStyle(Theme.line)
         }
     }
@@ -141,6 +142,7 @@ struct ContentView: View {
     private var shortcuts: some View {
         ZStack {
             Button("") { s.togglePlay() }.keyboardShortcut(.space, modifiers: [])
+            Button("") { s.resetSession() }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("") { s.randomizeLoop() }.keyboardShortcut("r", modifiers: [])
             Button("") { s.grab() }.keyboardShortcut("g", modifiers: [])
             Button("") { s.moveLoop(byBars: -1) }.keyboardShortcut(.leftArrow, modifiers: [])
@@ -157,21 +159,22 @@ struct ContentView: View {
 
 struct RetroPanel: View {
     @ObservedObject var s: Session
+    @ObservedObject var meters: Meters
 
     var body: some View {
         Panel(title: "Retro-Buffer · hört immer mit") {
             HStack(spacing: 12) {
+                RecordCounter(meters: meters, grabSeconds: s.grabSeconds, capturing: s.isCapturing)
                 VStack(alignment: .leading, spacing: 6) {
                     GeometryReader { g in
                         let cap = s.retro.capacitySeconds
-                        let fillW = g.size.width * CGFloat(s.bufferSeconds / cap)
-                        let grabW = g.size.width * CGFloat(min(s.grabSeconds, s.bufferSeconds) / cap)
+                        let fillW = g.size.width * CGFloat(meters.bufferSeconds / cap)
+                        let grabW = g.size.width * CGFloat(min(s.grabSeconds, meters.bufferSeconds) / cap)
                         ZStack(alignment: .leading) {
                             RoundedRectangle(cornerRadius: 4).fill(Theme.bg)
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(Theme.yellow.opacity(s.isCapturing ? 1 : 0.4))
                                 .frame(width: fillW)
-                                .shadow(color: s.isCapturing ? Theme.neon.opacity(0.6) : .clear, radius: 6)
                             RoundedRectangle(cornerRadius: 4)
                                 .strokeBorder(Theme.mint, lineWidth: 2)
                                 .frame(width: max(0, grabW))
@@ -179,7 +182,7 @@ struct RetroPanel: View {
                         }
                     }
                     .frame(height: 16)
-                    Text("\(fmt(s.bufferSeconds)) / \(fmt(s.retro.capacitySeconds)) im Puffer · grün = wird geholt")
+                    Text("\(fmt(meters.bufferSeconds)) / \(fmt(s.retro.capacitySeconds)) im Puffer · grün = wird geholt")
                         .font(Theme.mono(10)).foregroundStyle(Theme.dim)
                 }
                 Picker("", selection: $s.grabSeconds) {
@@ -193,11 +196,11 @@ struct RetroPanel: View {
                 Button { s.grab() } label: { Label("GRAB", systemImage: "arrow.uturn.backward.circle.fill") }
                     .buttonStyle(SlabButtonStyle(face: Theme.yellow, side: Theme.yellowDeep, glow: s.isCapturing))
                     .frame(width: 120)
-                    .disabled(s.bufferSeconds < 4)
+                    .disabled(meters.bufferSeconds < 4)
                 Button { s.clearBuffer() } label: { Image(systemName: "trash") }
                     .buttonStyle(SlabButtonStyle(face: Theme.panelHi, side: .black, textColor: Theme.text))
                     .frame(width: 46)
-                    .help("Retro-Buffer leeren – ab jetzt neu mithören")
+                    .help("Retro-Buffer leeren – Zähler und Puffer beginnen bei 0:00")
                 Button { openFile() } label: { Image(systemName: "folder") }
                     .buttonStyle(SlabButtonStyle(face: Theme.panelHi, side: .black, textColor: Theme.text))
                     .frame(width: 46)
@@ -211,6 +214,76 @@ struct RetroPanel: View {
         p.allowedContentTypes = [.audio]
         p.allowsMultipleSelection = false
         if p.runModal() == .OK, let u = p.url { s.importFile(u) }
+    }
+}
+
+/// Große Sekundenanzeige: wie lange schon aufgenommen wird (seit ACTIVE bzw. seit dem
+/// Leeren) – mit Ring, der sich bis zur gewählten Grab-Länge füllt.
+struct RecordCounter: View {
+    @ObservedObject var meters: Meters
+    let grabSeconds: Double
+    let capturing: Bool
+
+    var body: some View {
+        let sec = meters.recordedSeconds
+        let full = sec >= grabSeconds
+        let frac = min(1, sec / max(1, grabSeconds))
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().stroke(Theme.line, lineWidth: 4)
+                Circle().trim(from: 0, to: frac)
+                    .stroke(full ? Theme.mint : Theme.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Circle().fill(capturing ? Theme.red : Theme.line).frame(width: 10, height: 10)
+                    .shadow(color: capturing ? Theme.red : .clear, radius: 5)
+            }
+            .frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(fmtTenths(sec))
+                    .font(Theme.mono(26, .heavy))
+                    .foregroundStyle(capturing ? Theme.text : Theme.dim)
+                    .monospacedDigit()
+                Text(full ? "\(Int(grabSeconds)) S BEREIT ✓" : (capturing ? "REC · bis \(Int(grabSeconds)) s" : "AUFNAHME AUS"))
+                    .font(Theme.mono(9, .heavy))
+                    .foregroundStyle(full ? Theme.mint : Theme.dim)
+            }
+            .frame(width: 128, alignment: .leading)
+        }
+    }
+
+    private func fmtTenths(_ s: Double) -> String {
+        let t = max(0, s)
+        let m = Int(t) / 60, sec = Int(t) % 60, d = Int((t * 10).truncatingRemainder(dividingBy: 10))
+        return String(format: "%d:%02d.%d", m, sec, d)
+    }
+}
+
+struct MeterView: View {
+    @ObservedObject var meters: Meters
+    var body: some View { LevelMeter(level: meters.level) }
+}
+
+/// Kompletter Neustart der Session (mit Sicherheitsabfrage)
+struct NewSessionButton: View {
+    @ObservedObject var s: Session
+    @State private var ask = false
+    var body: some View {
+        Button { ask = true } label: {
+            Label("NEU", systemImage: "arrow.counterclockwise.circle.fill")
+                .font(Theme.mono(11, .heavy))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.panelHi))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
+        }
+        .buttonStyle(.plain)
+        .help("Session komplett neu starten")
+        .confirmationDialog("Session komplett neu starten?", isPresented: $ask) {
+            Button("Neu starten", role: .destructive) { s.resetSession() }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Clip, Loop, Retro-Buffer, Slicer, Sampler, FX und Warp werden zurückgesetzt. Aufnahme und Bibliothek bleiben.")
+        }
     }
 }
 

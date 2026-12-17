@@ -24,14 +24,13 @@ final class Session: ObservableObject {
     @Published var apps: [SourceApp] = []
     @Published var selectedApp: String? = nil          // nil = alle Apps
     @Published private(set) var isCapturing = false
-    @Published private(set) var bufferSeconds: Double = 0
-    @Published private(set) var level: Float = 0
     @Published var grabSeconds: Double = 30
     @Published var needsPermission = false
 
     // Clip & Analyse
     @Published private(set) var clip: AudioClip?
-    @Published private(set) var peaks: [(Float, Float)] = []
+    @Published private(set) var peaks: [(Float, Float)] = [] { didSet { peaksVersion &+= 1 } }
+    private(set) var peaksVersion = 0
     @Published private(set) var isAnalyzing = false
     @Published private(set) var analysis: TLAnalysis?
     @Published private(set) var bpm: Double = 120
@@ -59,9 +58,6 @@ final class Session: ObservableObject {
     @Published private(set) var loopLength: Int = 0
     @Published private(set) var loop: AudioClip?
     @Published private(set) var isPlaying = false
-    @Published private(set) var playhead: Double = 0      // 0..1 im Loop
-    @Published private(set) var currentSlice = -1
-    @Published private(set) var currentStep = -1
 
     // Slicer
     @Published var slicerOn = false { didSet { pushSlicer() } }
@@ -96,6 +92,10 @@ final class Session: ObservableObject {
 
     static let barChoices = [1, 2, 4, 8, 16]
     let retro = RetroBuffer(seconds: 300, sampleRate: AudioClip.workingRate)
+    let meters = Meters()
+    let playheadState = PlayheadState()
+    let steps = StepState()
+    private var recordMark = 0
     let library = LibraryStore()
     let midi = MIDIController()
     let link = LinkSession()
@@ -120,17 +120,29 @@ final class Session: ObservableObject {
     }
 
     private func tick() {
+        // Nur veröffentlichen, was sich sichtbar ändert
+        let m = meters
         if isCapturing {
-            bufferSeconds = retro.filledSeconds
-            let p = retro.takePeak()
-            level = max(p, level * 0.85)
-        } else if level > 0 {
-            level *= 0.8
+            let buf = retro.filledSeconds
+            if abs(buf - m.bufferSeconds) >= 0.1 { m.bufferSeconds = buf }
+            let rec = Double(retro.totalFrames - recordMark) / retro.sampleRate
+            if abs(rec - m.recordedSeconds) >= 0.1 { m.recordedSeconds = max(0, rec) }
+            let lv = max(retro.takePeak(), m.level * 0.85)
+            if abs(lv - m.level) > 0.004 { m.level = lv }
+        } else if m.level > 0.001 {
+            m.level *= 0.8
+        } else if m.level != 0 {
+            m.level = 0
         }
-        playhead = isPlaying ? player.position : 0
+        if isPlaying {
+            let p = player.position
+            if abs(p - playheadState.position) > 0.0005 { playheadState.position = p }
+        } else if playheadState.position != 0 {
+            playheadState.position = 0
+        }
         let sl = player.currentSlice, st = player.currentStep
-        if sl != currentSlice { currentSlice = sl }
-        if st != currentStep { currentStep = st }
+        if sl != steps.slice { steps.slice = sl }
+        if st != steps.step { steps.step = st }
         if linkOn {
             let peers = link.peers
             if peers != linkPeers { linkPeers = peers }
@@ -162,7 +174,9 @@ final class Session: ObservableObject {
                             if let err { self?.status = "Aufnahme gestoppt: \(err.localizedDescription)" }
                         }
                     }
+                    let wasCapturing = isCapturing
                     try await engine.start(bundleID: selectedApp)
+                    if !wasCapturing { recordMark = retro.totalFrames; meters.recordedSeconds = 0 }
                     isCapturing = true
                     needsPermission = false
                     status = "Hört mit: \(currentSourceName). Der Retro-Buffer hält die letzten 5 Minuten."
@@ -234,8 +248,38 @@ final class Session: ObservableObject {
     /// Retro-Buffer leeren: "ab jetzt neu mithören".
     func clearBuffer() {
         retro.reset()
-        bufferSeconds = 0
+        recordMark = 0
+        meters.bufferSeconds = 0
+        meters.recordedSeconds = 0
         status = "Retro-Buffer geleert – hört ab jetzt neu mit."
+    }
+
+    /// Alles auf Anfang: Wiedergabe, Clip, Loop, Puffer, Slicer, Sampler, FX, Warp.
+    /// Die Aufnahme (ACTIVE) und die Bibliothek bleiben.
+    func resetSession() {
+        stutter(nil)
+        player.clear()
+        isPlaying = false
+        analysisTask?.cancel(); stemTask?.cancel()
+        isAnalyzing = false; stemProgress = nil
+        undo = nil; canUndoClear = false
+        clip = nil; loop = nil; peaks = []; analysis = nil; stems = nil; stemsAreAI = false
+        loopLength = 0; loopStart = 0
+        keyName = "–"; keyConfidence = 0; tempoConfidence = 0; bpm = 120
+        if stem != .full { stem = .full }
+        bars = 2
+        slicerOn = false; sliceCount = 8; sliceSteps = Self.identitySteps()
+        fx = Self.defaultFX()
+        sampler = SamplerModel(); selectedPad = 0
+        warpOn = false; keyLockOn = false; targetBPM = 120
+        player.withEngine { tl_engine_reset($0) }
+        retro.reset()
+        recordMark = 0
+        meters.bufferSeconds = 0; meters.recordedSeconds = 0
+        playheadState.position = 0; steps.slice = -1; steps.step = -1
+        tab = .loop
+        status = isCapturing ? "Neue Session – alles zurückgesetzt, die Aufnahme läuft ab 0:00 weiter."
+                             : "Neue Session – alles zurückgesetzt."
     }
 
     func undoClear() {

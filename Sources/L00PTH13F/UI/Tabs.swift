@@ -149,7 +149,7 @@ struct SlicerTab: View {
             }
             HStack(spacing: 6) {
                 ForEach(0..<s.sliceCount, id: \.self) { i in
-                    SliceCell(s: s, index: i)
+                    SliceCell(s: s, steps: s.steps, index: i)
                 }
             }
             .frame(height: 112)
@@ -164,11 +164,12 @@ struct SlicerTab: View {
 
 struct SliceCell: View {
     @ObservedObject var s: Session
+    @ObservedObject var steps: StepState
     let index: Int
 
     var body: some View {
         let st = s.sliceSteps[index]
-        let active = s.currentSlice == index && s.slicerOn
+        let active = steps.slice == index && s.slicerOn
         let muted = st.gain < 0.5
         let moved = Int(st.src) != index || st.reverse != 0 || st.repeats != 1 || st.gate < 0.99 || muted
         VStack(spacing: 4) {
@@ -258,7 +259,7 @@ struct SamplerTab: View {
                     ChipButton(label: "LEEREN") { s.clearSampler() }
                 }
                 HStack(spacing: 4) {
-                    ForEach(0..<16, id: \.self) { i in StepCell(s: s, index: i) }
+                    ForEach(0..<16, id: \.self) { i in StepCell(s: s, steps: s.steps, index: i) }
                 }
                 .frame(height: 64)
                 HStack(spacing: 14) {
@@ -314,12 +315,13 @@ struct PadView: View {
 
 struct StepCell: View {
     @ObservedObject var s: Session
+    @ObservedObject var steps: StepState
     let index: Int
 
     var body: some View {
         let pad = s.sampler.pads[index]
         let on = pad >= 0
-        let now = s.currentStep == index && s.sampler.enabled && s.isPlaying
+        let now = steps.step == index && s.sampler.enabled && s.isPlaying
         let beat = index % 4 == 0
         VStack(spacing: 2) {
             Text(on ? "\(pad + 1)" : "·").font(Theme.mono(13, .heavy))

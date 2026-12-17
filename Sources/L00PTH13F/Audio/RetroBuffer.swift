@@ -9,6 +9,7 @@ final class RetroBuffer: @unchecked Sendable {
     private var r: [Float]
     private var writePos = 0
     private var filled = 0
+    private var total = 0          // seit dem letzten Reset geschriebene Frames (ohne Obergrenze)
     private var peak: Float = 0
     private let lock = NSLock()
 
@@ -26,6 +27,12 @@ final class RetroBuffer: @unchecked Sendable {
 
     var capacitySeconds: Double { Double(capacity) / sampleRate }
 
+    /// Frames seit dem letzten Reset (läuft über die 5 Minuten hinaus weiter).
+    var totalFrames: Int {
+        lock.lock(); defer { lock.unlock() }
+        return total
+    }
+
     /// Spitzenpegel seit dem letzten Abruf (für die Pegelanzeige).
     func takePeak() -> Float {
         lock.lock(); defer { lock.unlock() }
@@ -34,7 +41,7 @@ final class RetroBuffer: @unchecked Sendable {
 
     func reset() {
         lock.lock(); defer { lock.unlock() }
-        writePos = 0; filled = 0; peak = 0
+        writePos = 0; filled = 0; peak = 0; total = 0
     }
 
     func write(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int) {
@@ -54,6 +61,7 @@ final class RetroBuffer: @unchecked Sendable {
             remaining -= chunk
         }
         filled = min(capacity, filled + count)
+        total += count
     }
 
     /// Kopie der letzten `seconds` Sekunden (oder weniger, wenn noch nicht so viel da ist).
