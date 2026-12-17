@@ -114,7 +114,7 @@ Signing“ im Schlüsselbund an und signiert damit; die Erlaubnis bleibt dann ü
 
 ## Lizenz-Hinweis
 
-Enthält **Ableton Link** (GPLv2 oder später), **demucs.cpp** (MIT), **Eigen** (MPL2); das Demucs-Modell stammt von Meta (MIT). Für eine kommerzielle, nicht-GPL-Veröffentlichung ist eine Lizenz von Ableton nötig (link-devs@ableton.com).
+Enthält **Ableton Link** (GPLv2 oder später), **demucs.cpp** (MIT), **Eigen** (MPL2); das Demucs-Modell stammt von Meta (MIT). Schriften: **JetBrains Mono** und **Chakra Petch** (beide SIL OFL 1.1, Lizenztexte in `Resources/Fonts`). Für eine kommerzielle, nicht-GPL-Veröffentlichung ist eine Lizenz von Ableton nötig (link-devs@ableton.com).
 
 Beim Veröffentlichen von Samples aus fremden Aufnahmen gelten die üblichen Rechte – die App nimmt nur
 auf, was ohnehin auf dem Mac abgespielt wird, und lädt nichts herunter.
